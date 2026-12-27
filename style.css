@@ -76,16 +76,4 @@ dialog::backdrop{background:#0009}
 #nums [aria-pressed=true]{outline:3px solid var(--ink);outline-offset:1px}
 #none{width:100%;min-height:50px;margin-bottom:8px;font-weight:600}#none[aria-pressed=true]{outline:3px solid var(--ink)}dialog .row button{flex:1}.danger{background:#a3123f;color:#fff;border:0}
 #toast{position:fixed;inset:auto 16px 88px;margin:auto;width:fit-content;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;z-index:3}
-#paper{display:none}
-@media print{
-  @page{size:A4;margin:14mm}
-  :root{color-scheme:light}
-  #app{display:none}#paper{display:block;font-size:11pt}
-  *{print-color-adjust:exact;-webkit-print-color-adjust:exact}
-  #paper h1{font-size:20pt;margin:0 0 4mm}#paper h2{font-size:13pt;margin:7mm 0 2mm;break-after:avoid}
-  #paper .key{display:flex;flex-wrap:wrap;gap:5mm;margin-bottom:3mm}#paper .key span{display:flex;gap:5px;align-items:center}
-  #paper table{font-size:9.5pt}#paper th,#paper td{padding:1.2mm 1mm}#paper .note td{text-align:left;white-space:pre-line;overflow-wrap:anywhere;padding-left:6mm}#paper .has td{border-bottom:0}#paper .has{break-after:avoid}thead{display:table-header-group}tr,svg{break-inside:avoid}
-}
-#toast button{margin:-4px -8px -4px 12px;border:0;background:none;color:inherit;font-weight:700;text-decoration:underline}
-.f svg{display:inline-block}
 header button:disabled{opacity:.35}

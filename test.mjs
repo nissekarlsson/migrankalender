@@ -44,4 +44,12 @@ assert.equal(S.freeDays(cd, D('2027-01-01'), D('2027-01-05')), 2);
 assert.deepEqual(S.period('v', D('2028-01-01')).map(S.toKey), ['2027-12-27', '2028-01-02']);
 assert.deepEqual(S.period('s30', D('2028-03-01')).map(S.toKey), ['2028-02-01', '2028-03-01']);
 assert.equal(S.period('s7', S.step('s7', D('2027-01-10'), -1))[1], S.period('s7', D('2027-01-10'))[0] - 1);
+// pdf: alla objekt ligger där xref säger, å ä ö och specialtecken klaras
+const { Pdf, wrap, width } = await import('./pdf.js');
+const p = new Pdf().add(); p.text(10, 10, 'Åäö – (test) \\ 😀'); p.add(); p.text(10, 10, 'x');
+const raw = Buffer.from(p.bytes('Migrän')).toString('latin1');
+const xref = +raw.match(/startxref\n(\d+)/)[1]; assert(raw.startsWith('xref', xref));
+[...raw.slice(xref).matchAll(/(\d{10}) 00000 n/g)].forEach((m, i) => assert(raw.startsWith(`${i + 1} 0 obj`, +m[1])));
+assert(raw.includes('(Åäö \x96 \\(test\\) \\\\ ?)'));
+assert(wrap('ord '.repeat(80) + 'x'.repeat(300), 9, 200).every(l => width(l, 9) <= 200));
 console.log('Alla tester OK');

@@ -1,4 +1,5 @@
 import * as S from './stats.js';
+import { Pdf, PAGE, wrap, width } from './pdf.js';
 const ROLLS = { s7: 'Senaste 7 dagarna', s30: 'Senaste 30 dagarna', s365: 'Senaste 365 dagarna' };
 const { FIELDS, toKey, fromKey, utc } = S;
 const $ = id => document.getElementById(id);
@@ -194,6 +195,14 @@ function view() {
 }
 const bName = (b, unit) => unit === 'dag' ? `${DAYS[S.weekday(b.a)]} ${label(b.a)}` : unit === 'vecka' ? `v. ${S.weekNo(b.a)}, ${span(b.a, b.b)}` : `${MON[mon(b.a)]} ${year(b.a)}`;
 
+function ticksFor(v, room) {
+  const ticks = [], len = v.to - v.from + 1;
+  if (len > 62) {
+    const ms = []; for (let n = S.monthStart(v.from); n <= v.to; n = S.monthStart(n, 1)) if (n >= v.from) ms.push(n);
+    const k = Math.ceil(ms.length / room); ms.forEach((n, i) => i % k || ticks.push([n, MON[mon(n)].slice(0, 3) + (len > 370 ? ' ' + String(year(n)).slice(2) : '')]));
+  } else { const k = Math.ceil(len / room); for (let n = v.from; n <= v.to; n += k) ticks.push([n, label(n, false)]); }
+  return ticks;
+}
 function chartSvg(v, W) {
   const pills = PILLS.filter(f => show[f]), L = 24, R = 10, T = 10, any = LINES.some(f => show[f]), H = any ? 220 : 0;
   const top = show.t && !show.m && !show.h ? 5 : 10; // bara trötthet: skala 0–5
@@ -203,11 +212,7 @@ function chartSvg(v, W) {
   let g = '';
   if (any) for (let y = 0; y <= top; y += top / 5) g += `<line x1="${L}" x2="${W - R}" y1="${Y(y)}" y2="${Y(y)}" stroke="var(--line)"/><text x="${L - 6}" y="${Y(y) + 4}" text-anchor="end">${y}</text>`;
   // Tidsaxel: hela månader för långa perioder, annars datum
-  const ticks = [], room = Math.floor((W - L - R) / 52);
-  if (len > 62) {
-    const ms = []; for (let n = S.monthStart(v.from); n <= v.to; n = S.monthStart(n, 1)) if (n >= v.from) ms.push(n);
-    const k = Math.ceil(ms.length / room); ms.forEach((n, i) => i % k || ticks.push([n, MON[mon(n)].slice(0, 3) + (len > 370 ? ' ' + String(year(n)).slice(2) : '')]));
-  } else { const k = Math.ceil(len / room); for (let n = v.from; n <= v.to; n += k) ticks.push([n, label(n, false)]); }
+  const ticks = ticksFor(v, Math.floor((W - L - R) / 52));
   for (const [n, t] of ticks) {
     const x = len > 62 ? X(n) : (X(n) + X(n + 1)) / 2;
     g += `<line x1="${x}" x2="${x}" y1="${T + H}" y2="${T + H + 5}" stroke="var(--mute)"/><text x="${Math.min(x, W - 18)}" y="${T + H + 19}" text-anchor="middle">${t}</text>`;
@@ -226,10 +231,9 @@ function chartSvg(v, W) {
   });
   return `<svg width="${W}" height="${h}" viewBox="0 0 ${W} ${h}" role="img" aria-label="Genomsnittlig nivå ${span(v.from, v.to)}">${g}<line id="cross" y1="${T}" y2="${T + H}" stroke="var(--mute)" visibility="hidden"/></svg>`;
 }
-const table = (rows, unit, head, notes) => `<table><thead><tr><th>${head}</th>${ALL.map(f => `<th>${FIELDS[f].name}</th>`).join('')}</tr></thead><tbody>${rows.map(b => {
-  const c = notes && data.get(toKey(b.a))?.c;
-  return `<tr${c ? ' class="has"' : ''}><td>${unit === 'vecka' ? 'v. ' + S.weekNo(b.a) + ' ' + label(b.a, false) : unit === 'manad' ? MON[mon(b.a)].slice(0, 3) + ' ' + year(b.a) : DAYS[S.weekday(b.a)] + ' ' + label(b.a)}</td>${ALL.map(f =>
-    `<td>${unit === 'dag' ? data.get(toKey(b.a))?.[f] ?? '–' : FIELDS[f].pill ? b[f].sum : dec(b[f].avg)}</td>`).join('')}</tr>${c ? `<tr class="note"><td colspan="6">${esc(c)}</td></tr>` : ''}`;
+const table = (rows, unit, head) => `<table><thead><tr><th>${head}</th>${ALL.map(f => `<th>${FIELDS[f].name}</th>`).join('')}</tr></thead><tbody>${rows.map(b => {
+  return `<tr><td>${unit === 'vecka' ? 'v. ' + S.weekNo(b.a) + ' ' + label(b.a, false) : unit === 'manad' ? MON[mon(b.a)].slice(0, 3) + ' ' + year(b.a) : DAYS[S.weekday(b.a)] + ' ' + label(b.a)}</td>${ALL.map(f =>
+    `<td>${unit === 'dag' ? data.get(toKey(b.a))?.[f] ?? '–' : FIELDS[f].pill ? b[f].sum : dec(b[f].avg)}</td>`).join('')}</tr>`;
 }).join('')}</tbody></table>`;
 // Sammanfattningen räknar tillfällen (dagar), inte nivåer. Nivåerna visas för sig under grafen.
 const times = n => n === 1 ? 'tillfälle' : 'tillfällen';
@@ -270,7 +274,7 @@ function drawStat() {
   $('plot').hidden = !v.c;
   $('chart-note').textContent = !ALL.some(f => show[f]) ? 'Välj minst en sak ovanför.' : !LINES.some(f => show[f]) ? 'Siffrorna är antal tabletter.' : v.unit === 'dag' ? 'En punkt för varje ifylld dag. Tryck i grafen för att se siffrorna.' : `Varje punkt är snittet för en ${v.unit === 'vecka' ? 'vecka' : 'månad'}. Tryck i grafen för att se siffrorna.`;
   $('tbl').innerHTML = v.c ? table(v.b, v.unit, 'Snitt') : '';
-  $('print').hidden = !v.c;
+  $('pdf').hidden = !v.c; $('share').hidden = !v.c || !canShare;
 }
 // En i taget eller flera samtidigt
 let many = pref.get('many', 1);
@@ -319,22 +323,79 @@ $('chart').addEventListener('pointerleave', e => { if (e.pointerType === 'mouse'
 let lastW = 0;
 new ResizeObserver(() => { const w = $('chart').clientWidth; if (w && w !== lastW) { lastW = w; drawStat(); } }).observe($('chart'));
 
-// ---------- utskrift ----------
-function paper() {
-  const v = view();
-  if (!v.c) { $('paper').innerHTML = '<h1>Migränkalender</h1><p>Inga uppgifter för perioden.</p>'; return; }
-  $('paper').innerHTML = `<h1>Migränkalender ${span(v.from, v.to)}</h1>
-    <div class="key">${LINES.filter(f => show[f]).map(f => `<span>${keyIcon(f)}${longName(f)}</span>`).join('')}<span>${{ dag: 'Nivå varje dag', vecka: 'Snitt per vecka', manad: 'Snitt per månad' }[v.unit]}</span></div>
-    ${chartSvg(v, 660).replace(' id="cross"', '')}
-    <h2>Sammanfattning</h2>
-    <table><thead><tr><th></th><th>Tillfällen</th><th>Tabletter</th></tr></thead><tbody>${ALL.map(f => `<tr><td>${lineName(f)}</td><td>${v.sum[f].n}</td><td>${FIELDS[f].pill ? v.sum[f].sum : ''}</td></tr>`).join('')}</tbody></table>
-    <h2>Genomsnittlig nivå</h2>
-    <table><thead><tr><th></th><th>Snitt</th><th>Högst</th></tr></thead><tbody>${LINES.map(f => `<tr><td>${longName(f)}</td><td>${dec(v.sum[f].avg)}</td><td>${v.sum[f].max}</td></tr>`).join('')}</tbody></table>
-    <p>Gäller ${span(...v.c)}. Ett tillfälle är en dag. ${plural(v.sum.logged, 'dag är ifylld', 'dagar är ifyllda')} av ${v.sum.days}, övriga räknas som 0 i snittet.</p>
-    <h2>Dag för dag</h2>${table(S.buckets(data, ...v.c, 'dag'), 'dag', 'Dag', true)}`;
+// ---------- pdf ----------
+// Filen byggs direkt i appen, eftersom mobilens utskriftsruta kan ge tomma sidor
+function makePdf(v) {
+  // Svartvitt: linjerna skiljs åt med streck och form. All statistik tas med, oavsett vad som är valt i appens graf.
+  const C = { mute: '#444444', line: '#c4c4c4' };
+  const LINE = { m: ['#000000', 1.6, ''], h: ['#000000', 1, '4 2.5'], t: ['#808080', 1.3, ''] };
+  const X0 = 42, X1 = PAGE.w - 42, d = new Pdf().add();
+  let y = 56;
+  const dotAt = (f, x, yy, r) => {
+    if (f === 'h') { const q = k => [[x - k, yy - k], [x + k, yy - k], [x + k, yy + k], [x - k, yy + k]]; d.fill(q(r), '#000000'); d.fill(q(r * .55), '#ffffff'); }
+    else if (f === 't') d.fill([[x, yy - r - .8], [x + r + .8, yy + r], [x - r - .8, yy + r]], '#808080');
+    else d.circle(x, yy, r, '#000000');
+  };
+  const need = (h, again) => { if (y + h > PAGE.h - 48) { d.add(); y = 56; again?.(); } };
+  const full = n => `${day(n)} ${MON[mon(n)]} ${year(n)}`;
+  d.text(X0, y, 'Migränkalender', { size: 20, bold: true }); y += 21;
+  d.text(X0, y, `Tidsperiod: ${full(v.from)} – ${full(v.to)}`, { size: 13, bold: true }); y += 15;
+  d.text(X0, y, `${v.c[0] !== v.from || v.c[1] !== v.to ? `Uppgifter finns för ${full(v.c[0])} – ${full(v.c[1])}. ` : ''}${plural(v.sum.logged, 'dag är ifylld', 'dagar är ifyllda')} av ${v.sum.days}.`, { size: 9.5, color: C.mute }); y += 24;
+  d.text(X0, y, `Graf: ${{ dag: 'nivå varje dag', vecka: 'snitt per vecka', manad: 'snitt per månad' }[v.unit]}`, { size: 13, bold: true }); y += 17;
+  let lx = X0;
+  for (const f of LINES) { d.line([[lx, y - 3.5], [lx + 24, y - 3.5]], ...LINE[f]); dotAt(f, lx + 12, y - 3.5, 3.2); d.text(lx + 30, y, f === 't' ? longName(f) : `${longName(f)} (1–10)`); lx += 54 + width(longName(f) + (f === 't' ? '' : ' (1–10)'), 10); }
+  y += 14;
+  // graf
+  const H = 185, L = X0 + 18, len = v.to - v.from + 1;
+  const X = n => L + (X1 - L) * (n - v.from) / len, Yv = q => y + H - H * q / 10, mid = b => (X(b.a) + X(b.b + 1)) / 2;
+  for (let q = 0; q <= 10; q += 2) { d.line([[L, Yv(q)], [X1, Yv(q)]], C.line, .6); d.text(L - 6, Yv(q) + 3, String(q), { size: 8, color: C.mute, align: 'right' }); }
+  for (const [n, t] of ticksFor(v, 10)) d.text(len > 62 ? X(n) : (X(n) + X(n + 1)) / 2, y + H + 13, t, { size: 8, color: C.mute, align: 'center' });
+  for (const f of LINES) {
+    const p = v.b.filter(b => v.unit !== 'dag' || data.get(toKey(b.a))?.[f] != null).map(b => [mid(b), Yv(b[f].avg)]);
+    if (p.length > 1) d.line(p, ...LINE[f]);
+    if (v.b.length <= 100) for (const q of p) dotAt(f, ...q, v.b.length > 31 ? 1.5 : 2.8);
+  }
+  y += H + 30;
+  for (const f of PILLS) {
+    d.text(L, y, `${FIELDS[f].name}, antal tabletter`, { size: 8, color: C.mute });
+    for (const b of v.b) if (b[f].sum) d.text(mid(b), y + 13, String(b[f].sum), { size: v.b.length > 60 ? 5 : 8, bold: true, align: 'center' });
+    d.line([[L, y + 17], [X1, y + 17]], C.line, .6); y += 30;
+  }
+  // tabeller: första kolumnen vänsterställd, övriga högerställda vid angivna lägen
+  const rule = () => d.line([[X0, y + 5], [X1, y + 5]], C.line, .6);
+  const rowOf = (cells, at, bold) => { cells.forEach((c, i) => d.text(i ? at[i] : X0 + 2, y, c, { size: 9.5, bold, align: i ? 'right' : 'left' })); };
+  const tbl = (title, head, rows, at) => {
+    need(60); y += 12; d.text(X0, y, title, { size: 13, bold: true }); y += 18;
+    const hd = () => { rowOf(head, at, true); rule(); y += 16; };
+    hd();
+    for (const r of rows) {
+      const note = r.note ? wrap(r.note, 9, X1 - X0 - 24) : [];
+      need(16 + Math.min(note.length, 3) * 12, hd); rowOf(r.cells || r, at);
+      for (const line of note) { y += 12; need(6, hd); d.text(X0 + 16, y, line, { size: 9, color: C.mute }); }
+      rule(); y += 16;
+    }
+  };
+  tbl('Sammanfattning', ['', 'Tillfällen', 'Tabletter'], ALL.map(f => [lineName(f), String(v.sum[f].n), FIELDS[f].pill ? String(v.sum[f].sum) : '']).concat([['Dagar utan besvär', String(S.freeDays(data, ...v.c)), '']]), [0, 330, X1 - 2]);
+  tbl('Genomsnittlig nivå', ['', 'Snitt', 'Högst'], LINES.map(f => [longName(f), dec(v.sum[f].avg), String(v.sum[f].max)]), [0, 330, X1 - 2]);
+  need(20);
+  d.text(X0, y, 'Ett tillfälle är en dag. Dagar som inte är ifyllda räknas som 0 i genomsnittet.', { size: 8.5, color: C.mute }); y += 14;
+  tbl('Dag för dag', ['Dag', ...ALL.map(f => FIELDS[f].name)], S.buckets(data, ...v.c, 'dag').map(b => {
+    const r = data.get(toKey(b.a)) || {};
+    return { cells: [`${DAYS[S.weekday(b.a)]} ${label(b.a)}`, ...ALL.map(f => String(r[f] ?? '–'))], note: r.c };
+  }), [0, 215, 300, 360, 445, X1 - 2]);
+  d.pages.forEach((p, i) => { d.pages.push(p); d.text(X0, PAGE.h - 26, span(v.from, v.to), { size: 8, color: C.mute }); d.text(X1, PAGE.h - 26, `Sida ${i + 1} av ${d.pages.length - 1}`, { size: 8, color: C.mute, align: 'right' }); d.pages.pop(); });
+  return new File([d.bytes(`Migränkalender ${span(v.from, v.to)}`)], `migrankalender-${toKey(v.from)}-${toKey(v.to)}.pdf`, { type: 'application/pdf' });
 }
-addEventListener('beforeprint', paper);
-$('print').onclick = () => { paper(); const t = document.title; document.title = `Migränkalender ${toKey(cur.from)} till ${toKey(cur.to)}`; window.print(); setTimeout(() => { document.title = t; }, 1000); };
+function download(file) {
+  const a = document.createElement('a'), url = URL.createObjectURL(file);
+  a.href = url; a.download = file.name; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 6e4);
+}
+const pdfOr = fn => () => { let file; try { file = makePdf(view()); } catch { toast('Det gick inte att skapa PDF-filen.'); return; } fn(file); };
+$('pdf').onclick = pdfOr(file => { download(file); toast('PDF-filen sparas i mappen Hämtade filer.'); });
+$('share').onclick = pdfOr(async file => { try { await navigator.share({ files: [file], title: 'Migränkalender' }); } catch (e) { if (e.name !== 'AbortError') { download(file); toast('Det gick inte att dela. PDF-filen sparas i Hämtade filer i stället.'); } } });
+let canShare = false;
+try { canShare = !!navigator.canShare?.({ files: [new File(['x'], 'x.pdf', { type: 'application/pdf' })] }); } catch {}
 
 // ---------- säkerhetskopia ----------
 function drawCopy() {
@@ -343,9 +404,7 @@ function drawCopy() {
 }
 $('export').onclick = () => {
   const days = [...data.values()].sort((a, b) => a.d < b.d ? -1 : 1);
-  const a = document.createElement('a'), url = URL.createObjectURL(new Blob([JSON.stringify({ app: 'migrankalender', version: 1, days })], { type: 'application/json' }));
-  a.href = url; a.download = `migrankalender-${toKey(S.today())}.json`; a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 6e4);
+  download(new File([JSON.stringify({ app: 'migrankalender', version: 1, days })], `migrankalender-${toKey(S.today())}.json`, { type: 'application/json' }));
   pref.set('backup', Date.now()); drawCopy(); toast('Kopian sparas i mappen Hämtade filer.');
 };
 let incoming;

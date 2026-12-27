@@ -56,7 +56,8 @@
         <p id="chart-note" class="note"></p>
       </section>
       <div id="levels"></div>
-      <button id="print" class="main">Skriv ut eller spara som PDF</button>
+      <button id="pdf" class="main">Spara som PDF</button>
+      <button id="share" class="main alt">Dela eller skriv ut PDF</button>
       <details><summary>Visa grafens siffror</summary><div id="tbl"></div></details>
     </div>
   </main>
@@ -80,7 +81,6 @@
   <dialog id="ask"><h2>Ersätta alla uppgifter?</h2><p id="ask-text"></p><div class="row"><button id="ask-no">Avbryt</button><button id="ask-yes" class="danger">Ersätt</button></div></dialog>
   <p id="toast" role="status" hidden></p>
 </div>
-<div id="paper"></div>
 <script type="module" src="app.js"></script>
 </body>
 </html>
