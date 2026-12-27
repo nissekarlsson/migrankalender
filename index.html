@@ -14,16 +14,18 @@
 <div id="app">
   <main id="v-kal">
     <header>
-      <div class="row"><h1 id="kal-title"></h1><button id="kal-today" class="ghost">Idag</button></div>
+      <h1 id="kal-title" class="sr"></h1>
       <div class="row">
-        <button id="kal-prev" class="ghost sq" aria-label="Två veckor bakåt">‹</button>
+        <button id="kal-prev" class="ghost sq" aria-label="Föregående månad">‹</button>
         <select id="kal-month" aria-label="Månad"></select>
         <input id="kal-year" type="number" inputmode="numeric" min="2000" max="2999" aria-label="År">
-        <button id="kal-next" class="ghost sq" aria-label="Två veckor framåt">›</button>
+        <button id="kal-next" class="ghost sq" aria-label="Nästa månad">›</button>
+        <button id="kal-today" class="ghost">Idag</button>
       </div>
     </header>
     <p id="remind" hidden><span>Det är dags att spara en säkerhetskopia.</span><button id="remind-go">Öppna</button></p>
     <div id="grid"></div>
+    <section id="day"></section>
   </main>
 
   <main id="v-stat" hidden>
@@ -62,9 +64,9 @@
   </main>
 
   <nav>
-    <button data-v="kal">Kalender</button><button data-v="stat">Statistik</button><button data-v="kopia">Kopia</button>
+    <button data-v="kal">Kalender</button><button data-v="stat">Statistik</button><button data-v="kopia">Säkerhetskopia</button>
   </nav>
-  <dialog id="sheet"><h2 id="sheet-title"></h2><p id="sheet-hint"></p><div id="nums"></div><div class="row"><button id="clear">Rensa</button><button id="close">Stäng</button></div></dialog>
+  <dialog id="sheet"><h2 id="sheet-title"></h2><p id="sheet-hint"></p><button id="none"></button><div id="nums"></div><div class="row"><button id="clear">Rensa</button><button id="close">Stäng</button></div></dialog>
   <dialog id="note"><h2 id="note-title"></h2><textarea id="note-text" rows="5" maxlength="1000" aria-labelledby="note-title" placeholder="Till exempel sömn, mat, stress eller väder"></textarea><div class="row"><button id="note-ok" class="main">Klar</button></div></dialog>
   <dialog id="ask"><h2>Ersätta alla uppgifter?</h2><p id="ask-text"></p><div class="row"><button id="ask-no">Avbryt</button><button id="ask-yes" class="danger">Ersätt</button></div></dialog>
   <p id="toast" role="status" hidden></p>

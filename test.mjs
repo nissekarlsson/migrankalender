@@ -35,4 +35,7 @@ for (const bad of [{ d: '2027-02-30' }, { d: '2027-01-01', m: 11 }, { d: '2027-0
 const wn = [{ d: '2027-01-01', c: 'sov dåligt' }];
 assert.deepEqual(S.parseBackup(JSON.stringify({ app: 'migrankalender', days: wn })), wn);
 assert.throws(() => S.parseBackup(JSON.stringify({ app: 'migrankalender', days: [{ d: '2027-01-01', c: 5 }] })));
+const zero = [{ d: '2027-01-01', m: 0 }];
+assert.deepEqual(S.parseBackup(JSON.stringify({ app: 'migrankalender', days: zero })), zero);
+s = S.summary(M({ '2027-01-01': { m: 0 } }), D('2027-01-01'), D('2027-01-01')); assert.equal(s.logged, 1); assert.equal(s.m.n, 0);
 console.log('Alla tester OK');

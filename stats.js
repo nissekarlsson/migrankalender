@@ -77,7 +77,7 @@ export function parseBackup(text) {
     seen.add(r.d);
     const o = { d: r.d };
     for (const f in FIELDS) if (r[f] != null) {
-      if (!Number.isInteger(r[f]) || r[f] < 1 || r[f] > FIELDS[f].max) throw Error('fel värde');
+      if (!Number.isInteger(r[f]) || r[f] < 0 || r[f] > FIELDS[f].max) throw Error('fel värde');
       o[f] = r[f];
     }
     if (r.c != null) {

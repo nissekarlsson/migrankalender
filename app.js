@@ -2,9 +2,11 @@ import * as S from './stats.js';
 const { FIELDS, toKey, fromKey, utc } = S;
 const $ = id => document.getElementById(id);
 const DAYS = ['mån', 'tis', 'ons', 'tor', 'fre', 'lör', 'sön'];
+const LONGDAYS = ['måndag', 'tisdag', 'onsdag', 'torsdag', 'fredag', 'lördag', 'söndag'];
 const MON = ['januari', 'februari', 'mars', 'april', 'maj', 'juni', 'juli', 'augusti', 'september', 'oktober', 'november', 'december'];
 const LINES = ['m', 'h', 't'], PILLS = ['i', 's'], ALL = [...LINES, ...PILLS];
 const esc = t => t.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const cap = t => t[0].toUpperCase() + t.slice(1);
 const dec = x => x.toFixed(1).replace('.', ',');
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const day = n => utc(n).getUTCDate(), mon = n => utc(n).getUTCMonth(), year = n => utc(n).getUTCFullYear();
@@ -35,71 +37,120 @@ async function tx(mode, fn) {
 }
 let data = new Map();
 const load = async () => { data = new Map((await tx('readonly', s => s.getAll())).map(r => [r.d, r])); };
+// 0 = "ingen", saknat värde = inte ifyllt
 async function setValue(n, f, v) {
   const d = toKey(n), r = { d, ...data.get(d) };
-  if (v) r[f] = v; else delete r[f];
-  const empty = !ALL.some(x => r[x]) && !r.c;
+  if (v == null || v === '') delete r[f]; else r[f] = v;
+  const empty = !ALL.some(x => r[x] != null) && !r.c;
   await tx('readwrite', s => empty ? s.delete(d) : s.put(r));
   if (empty) data.delete(d); else data.set(d, r);
 }
 
 let toastT;
-function toast(t) { $('toast').textContent = t; $('toast').hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { $('toast').hidden = true; }, 4000); }
+function toast(t, undo) {
+  $('toast').textContent = t;
+  if (undo) { const b = document.createElement('button'); b.textContent = 'Ångra'; b.onclick = () => { $('toast').hidden = true; undo(); }; $('toast').append(b); }
+  $('toast').hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { $('toast').hidden = true; }, undo ? 7000 : 4000);
+}
 
 // ---------- kalender ----------
-let now = S.today(), at = S.fortnight(now);
+let now = S.today(), at = S.monthStart(now), sel = now; // at = första dagen i månaden som visas, sel = vald dag
 const pct = (f, v) => Math.round(12 + 43 * v / (FIELDS[f].pill ? 6 : FIELDS[f].max)) + '%';
 $('kal-month').innerHTML = MON.map((m, i) => `<option value="${i}">${m[0].toUpperCase() + m.slice(1)}</option>`).join('');
 
+// Bubbla för besvär, tablett för medicin
+const dot = f => FIELDS[f].pill
+  ? `<svg width="14" height="12" viewBox="0 0 14 12" aria-hidden="true"><g transform="rotate(-35 7 6)" stroke="var(--${f})" stroke-width="1.4"><rect x="1" y="3" width="12" height="6" rx="3" fill="var(--bg)"/><path d="M7 3H4a3 3 0 0 0 0 6h3z" fill="var(--${f})"/></g></svg>`
+  : `<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><circle cx="5" cy="5" r="4.5" fill="var(--${f})"/></svg>`;
+const ring = f => `<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><circle cx="5" cy="5" r="3.7" fill="none" stroke="var(--${f})" stroke-width="1.6"/></svg>`;
+// Fylld bubbla = besvär, tom ring = inga besvär, ingenting = inte ifyllt.
+// En dag helt utan besvär får bara migränringen.
+const shown = r => LINES.every(f => r[f] === 0) ? ['m'] : LINES.filter(f => r[f] != null);
+const marks = r => `<span class="dots">${shown(r).map(f => r[f] ? dot(f) : ring(f)).join('')}${PILLS.filter(f => r[f]).map(dot).join('')}</span>`;
+const BUBBLE = '<svg width="13" height="12" viewBox="0 0 13 12" aria-hidden="true"><path d="M2 0h9a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H6l-3 3V9H2a2 2 0 0 1-2-2V2a2 2 0 0 1 2-2z" fill="currentColor"/></svg>';
 function drawCal() {
-  $('kal-title').textContent = span(at, at + 13);
-  // Månaden som de flesta av dagarna hör till, eller den man valt
-  const ref = picked ?? at + 6;
-  $('kal-month').value = mon(ref); $('kal-year').value = year(ref);
-  let h = `<div class="g gh"><span>Dag</span>${ALL.map(f => `<span>${FIELDS[f].name}</span>`).join('')}</div>`;
-  for (let n = at; n < at + 14; n++) {
-    if (!S.weekday(n)) h += `<div class="wk">Vecka ${S.weekNo(n)}</div>`;
-    const r = data.get(toKey(n)) || {};
-    h += `<div class="g d${n === now ? ' now' : ''}"><span>${day(n)}<small>${DAYS[S.weekday(n)]}</small></span>` + ALL.map(f =>
-      `<button data-n="${n}" data-f="${f}" ${n > now ? 'disabled' : ''} class="${r[f] ? 'on' : ''}" style="--c:var(--${f});--p:${r[f] ? pct(f, r[f]) : 0}" aria-label="${FIELDS[f].name} ${label(n)}: ${r[f] || 'tomt'}">${r[f] || ''}</button>`).join('') + '</div>';
-    if (n <= now) h += `<button class="n${r.c ? ' on' : ''}" data-note="${n}" aria-label="Kommentar ${label(n)}${r.c ? ': ' + esc(r.c) : ''}">${r.c ? esc(r.c) : 'Skriv kommentar'}</button>`;
+  const end = S.monthStart(at, 1) - 1;
+  $('kal-title').textContent = `${cap(MON[mon(at)])} ${year(at)}`;
+  $('kal-month').value = mon(at); $('kal-year').value = year(at);
+  let h = '<span></span>' + DAYS.map(d => `<span>${d}</span>`).join('');
+  for (let n = at - S.weekday(at); n <= end || S.weekday(n); n++) {
+    if (!S.weekday(n)) h += `<small aria-label="Vecka ${S.weekNo(n)}">${S.weekNo(n)}</small>`;
+    if (n < at || n > end) { h += '<span></span>'; continue; }
+    const r = data.get(toKey(n)) || {}, has = ALL.filter(f => r[f] != null);
+    const say = has.map(f => `${FIELDS[f].name} ${r[f]}`).concat(r.c ? 'kommentar' : []).join(', ') || 'inte ifyllt';
+    h += `<button data-n="${n}" ${n > now ? 'disabled' : ''} class="${n === now ? 'now ' : ''}${has.length ? 'reg' : ''}" aria-pressed="${n === sel}" aria-label="${label(n)}: ${say}"><b>${day(n)}</b>${r.c ? BUBBLE : ''}${marks(r)}</button>`;
   }
   $('grid').innerHTML = h;
+  drawDay();
   const last = pref.get('backup', 0) || pref.get('start', Date.now());
   $('remind').hidden = !(data.size && Date.now() - last > 30 * 864e5);
 }
-let picked = null;
-const go = n => { picked = null; at = S.fortnight(n); drawCal(); };
-$('kal-prev').onclick = () => go(at - 14);
-$('kal-next').onclick = () => go(at + 14);
-$('kal-today').onclick = () => go(now);
+function drawDay() {
+  if (sel === null) { $('day').innerHTML = '<p class="empty">Kommande dagar går inte att fylla i än.</p>'; return; }
+  const r = data.get(toKey(sel)) || {};
+  $('day').innerHTML = `<h2>${cap((sel === now ? 'idag, ' : '') + LONGDAYS[S.weekday(sel)])} ${day(sel)} ${MON[mon(sel)]}</h2><button id="fill" class="main">Fyll i dagen</button><div class="f">` + ALL.map(f =>
+    `<button data-f="${f}" style="--c:var(--${f});--p:${r[f] ? pct(f, r[f]) : '0%'}" class="${r[f] ? 'on' : ''}"><span>${dot(f)} ${FIELDS[f].name}</span><b>${r[f] ?? '+'}</b></button>`).join('') + '</div>' +
+    (r.c ? `<p class="c">${esc(r.c)}</p>` : '') + `<button id="note-open">${r.c ? 'Ändra kommentar' : 'Lägg till kommentar'}</button>`;
+}
+// Visar månaden som börjar dag n. Väljer idag i den här månaden, annars samma datum som var valt.
+function go(n) {
+  const d = day(sel ?? now);
+  at = n;
+  sel = at === S.monthStart(now) ? now : at > now ? null : Math.min(at + d - 1, S.monthStart(at, 1) - 1);
+  drawCal();
+}
+$('kal-prev').onclick = () => go(S.monthStart(at, -1));
+$('kal-next').onclick = () => go(S.monthStart(at, 1));
+$('kal-today').onclick = () => { go(S.monthStart(now)); scrollTo(0, 0); };
 $('kal-month').onchange = $('kal-year').onchange = () => {
   const y = +$('kal-year').value;
   if (!(y >= 2000 && y <= 2999)) return drawCal();
-  picked = S.ymd(y, +$('kal-month').value, 1); at = S.fortnight(picked); drawCal();
+  go(S.ymd(y, +$('kal-month').value, 1));
 };
 
-let cell;
 $('grid').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
-  if (b.dataset.note) return openNote(+b.dataset.note);
-  cell = { n: +b.dataset.n, f: b.dataset.f };
+  sel = +b.dataset.n; drawCal();
+  $('grid').querySelector(`[data-n="${sel}"]`).focus({ preventScroll: true });
+};
+let cell, flow = false; // flow = går igenom alla fält i följd
+$('day').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.id === 'note-open') return openNote(sel);
+  flow = b.id === 'fill';
+  cell = { n: sel, f: flow ? ALL[0] : b.dataset.f };
+  drawSheet(); $('sheet').showModal();
+};
+function drawSheet() {
   const F = FIELDS[cell.f], v = data.get(toKey(cell.n))?.[cell.f];
-  $('sheet-title').textContent = `${F.name}, ${DAYS[S.weekday(cell.n)]} ${day(cell.n)} ${MON[mon(cell.n)]}`;
-  $('sheet-hint').textContent = F.pill ? 'Antal tabletter' : cell.f === 't' ? '1 är lite trött, 5 är tröttast' : '1 är svagast, 10 är värst';
+  $('sheet-title').textContent = F.pill ? `Hur många ${F.name}?` : cell.f === 't' ? 'Hur trött är du?' : `Hur stark är din ${F.name.toLowerCase()}?`;
+  $('sheet-hint').textContent = `${flow ? `${ALL.indexOf(cell.f) + 1} av ${ALL.length}. ` : ''}${F.pill ? 'Antal tabletter' : cell.f === 't' ? '1 är lite trött, 5 är tröttast' : '1 är svagast, 10 är värst'}, ${DAYS[S.weekday(cell.n)]} ${day(cell.n)} ${MON[mon(cell.n)]}`;
   $('nums').innerHTML = Array.from({ length: F.max }, (_, i) =>
     `<button data-v="${i + 1}" aria-pressed="${v === i + 1}" style="--c:var(--${cell.f});--p:${pct(cell.f, F.pill ? 1 : i + 1)}">${i + 1}</button>`).join('');
-  $('clear').disabled = !v;
-  $('sheet').showModal();
-};
-async function save(v) {
-  const c = cell; $('sheet').close();
-  try { await setValue(c.n, c.f, v); } catch { toast('Det gick inte att spara. Försök igen.'); }
-  drawCal();
-  $('grid').querySelector(`[data-n="${c.n}"][data-f="${c.f}"]`)?.focus({ preventScroll: true });
+  $('none').textContent = { m: 'Ingen migrän', h: 'Ingen huvudvärk', t: 'Inte trött' }[cell.f] || 'Inga tabletter';
+  $('none').setAttribute('aria-pressed', v === 0);
+  $('clear').textContent = flow ? 'Hoppa över' : 'Ta bort';
+  $('clear').disabled = v == null && !flow;
 }
-$('nums').onclick = e => { const b = e.target.closest('button'); if (b) save(+b.dataset.v); };
-$('clear').onclick = () => save(0);
+async function save(v) { // null = ta bort, undefined = hoppa över
+  const c = cell, F = FIELDS[c.f], old = data.get(toKey(c.n))?.[c.f] ?? null;
+  const next = flow && ALL[ALL.indexOf(c.f) + 1];
+  if (!next) $('sheet').close();
+  try { if (v !== undefined) await setValue(c.n, c.f, v); } catch { $('sheet').close(); toast('Det gick inte att spara. Försök igen.'); drawCal(); return; }
+  drawCal();
+  if (next) { if ($('sheet').open) { cell = { n: c.n, f: next }; drawSheet(); } return; }
+  if (flow) toast('Klart, dagen är sparad.');
+  else if (v !== old) toast(v !== null ? `${F.name} ${v} sparat.` : `${F.name} borttaget.`, async () => {
+    try { await setValue(c.n, c.f, old); } catch { toast('Det gick inte att ångra.'); }
+    drawCal();
+  });
+  $('day').querySelector(flow ? '#fill' : `[data-f="${c.f}"]`)?.focus({ preventScroll: true });
+}
+let saving = false; // ett tryck i taget, så att dubbeltryck inte hoppar över en fråga
+const tap = async v => { if (saving) return; saving = true; try { await save(v); } finally { setTimeout(() => { saving = false; }, 250); } };
+$('nums').onclick = e => { const b = e.target.closest('button'); if (b) tap(+b.dataset.v); };
+$('none').onclick = () => tap(0);
+$('clear').onclick = () => tap(flow ? undefined : null);
 $('close').onclick = () => $('sheet').close();
 // Kommentaren sparas när rutan stängs, oavsett hur, och när appen läggs i bakgrunden
 let noteDay;
@@ -115,10 +166,9 @@ async function saveNote() {
 }
 $('note-ok').onclick = () => $('note').close();
 $('note').addEventListener('close', async () => {
-  const n = noteDay;
   try { await saveNote(); } catch { toast('Kommentaren kunde inte sparas. Försök igen.'); return $('note').showModal(); }
   drawCal();
-  $('grid').querySelector(`[data-note="${n}"]`)?.focus({ preventScroll: true });
+  $('note-open')?.focus({ preventScroll: true });
 });
 for (const id of ['sheet', 'note', 'ask']) $(id).addEventListener('click', e => { if (e.target === $(id) && e.offsetY < 0) $(id).close(); });
 
@@ -175,7 +225,7 @@ function chartSvg(v, W) {
 const table = (rows, unit, head, notes) => `<table><thead><tr><th>${head}</th>${ALL.map(f => `<th>${FIELDS[f].name}</th>`).join('')}</tr></thead><tbody>${rows.map(b => {
   const c = notes && data.get(toKey(b.a))?.c;
   return `<tr${c ? ' class="has"' : ''}><td>${unit === 'vecka' ? 'v. ' + S.weekNo(b.a) + ' ' + label(b.a, false) : unit === 'manad' ? MON[mon(b.a)].slice(0, 3) + ' ' + year(b.a) : DAYS[S.weekday(b.a)] + ' ' + label(b.a)}</td>${ALL.map(f =>
-    `<td>${unit === 'dag' ? b[f].sum || '–' : FIELDS[f].pill ? b[f].sum : dec(b[f].avg)}</td>`).join('')}</tr>${c ? `<tr class="note"><td colspan="6">${esc(c)}</td></tr>` : ''}`;
+    `<td>${unit === 'dag' ? data.get(toKey(b.a))?.[f] ?? '–' : FIELDS[f].pill ? b[f].sum : dec(b[f].avg)}</td>`).join('')}</tr>${c ? `<tr class="note"><td colspan="6">${esc(c)}</td></tr>` : ''}`;
 }).join('')}</tbody></table>`;
 function sumText(v) {
   const s = v.sum;
@@ -187,11 +237,12 @@ const EMPTY = '<p class="empty">Det finns inget att visa för den här perioden 
 let cur;
 function drawStat() {
   const v = cur = view();
+  $('stat-unit').options[0].textContent = { dag: 'dag', vecka: 'vecka', manad: 'månad' }[S.autoUnit(v.to - v.from + 1)] + ' (automatiskt)';
   $('stat-title').textContent = sType === 'man' ? MON[mon(v.from)][0].toUpperCase() + MON[mon(v.from)].slice(1) + ' ' + year(v.from) : sType === 'ar' ? 'År ' + year(v.from) : span(v.from, v.to);
   $('own').hidden = sType !== 'egen'; $('stat-prev').hidden = $('stat-next').hidden = sType === 'egen';
   if (document.activeElement !== $('own-from')) $('own-from').value = toKey(own[0]);
   if (document.activeElement !== $('own-to')) $('own-to').value = toKey(own[1]);
-  $('chips').innerHTML = ALL.map(f => `<button data-f="${f}" aria-pressed="${!!show[f]}">${LINES.includes(f) ? keyIcon(f) : ''}${longName(f)}</button>`).join('');
+  $('chips').innerHTML = ALL.map(f => `<button data-f="${f}" aria-pressed="${!!show[f]}">${LINES.includes(f) ? keyIcon(f) : dot(f)}${longName(f)}</button>`).join('');
   $('chart').innerHTML = v.c ? chartSvg(v, $('chart').clientWidth) + '<div id="tip" hidden></div>' : EMPTY;
   $('sum').innerHTML = v.c ? `<div class="big">${LINES.map(f => `<div><i style="background:var(--${f})"></i>${f === 't' ? 'Trötthet' : FIELDS[f].name}<b>${dec(v.sum[f].avg)}</b>i snitt av ${FIELDS[f].max}<br>högst ${v.sum[f].max}<br>${plural(v.sum[f].n, 'dag', 'dagar')}</div>`).join('')}</div>${sumText(v)}` : '';
   $('tbl').innerHTML = v.c ? table(v.b, v.unit, 'Snitt') : '';
@@ -218,7 +269,7 @@ function tip(e) {
   const x = 24 + (W - 34) * ((b.a + b.b + 1) / 2 - cur.from) / (cur.to - cur.from + 1);
   const c = $('cross'), t = $('tip');
   c.setAttribute('x1', x); c.setAttribute('x2', x); c.setAttribute('visibility', 'visible');
-  t.innerHTML = `<strong>${bName(b, cur.unit)}</strong>` + ALL.filter(f => show[f]).map(f => `<br>${FIELDS[f].name}: ${FIELDS[f].pill ? b[f].sum + ' st' : cur.unit === 'dag' ? b[f].sum : dec(b[f].avg)}`).join('');
+  t.innerHTML = `<strong>${bName(b, cur.unit)}</strong>` + ALL.filter(f => show[f]).map(f => `<br>${FIELDS[f].name}: ${FIELDS[f].pill ? b[f].sum + ' st' : cur.unit === 'dag' ? data.get(toKey(b.a))?.[f] ?? 'inte ifyllt' : dec(b[f].avg)}`).join('');
   t.hidden = false;
   t.style.left = Math.max(0, Math.min(W - t.offsetWidth, x < W / 2 ? x + 10 : x - t.offsetWidth - 10)) + 'px';
 }
@@ -286,7 +337,7 @@ document.addEventListener('visibilitychange', async () => {
   if (document.hidden || document.querySelector('dialog[open]')) return;
   const old = now; now = S.today();
   try { await load(); } catch {}
-  if (old !== now && at === S.fortnight(old)) at = S.fortnight(now);
+  if (old !== now && sel === old) { sel = now; at = S.monthStart(now); }
   if (old !== now && sAt === old) sAt = now;
   draw();
 });
