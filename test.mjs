@@ -38,4 +38,10 @@ assert.throws(() => S.parseBackup(JSON.stringify({ app: 'migrankalender', days: 
 const zero = [{ d: '2027-01-01', m: 0 }];
 assert.deepEqual(S.parseBackup(JSON.stringify({ app: 'migrankalender', days: zero })), zero);
 s = S.summary(M({ '2027-01-01': { m: 0 } }), D('2027-01-01'), D('2027-01-01')); assert.equal(s.logged, 1); assert.equal(s.m.n, 0);
+const z = { m: 0, h: 0, t: 0 };
+const cd = M({ '2027-01-01': z, '2027-01-02': { m: 0, h: 3 }, '2027-01-04': z, '2027-01-05': { m: 2 } });
+assert.equal(S.freeDays(cd, D('2027-01-01'), D('2027-01-05')), 2);
+assert.deepEqual(S.period('v', D('2028-01-01')).map(S.toKey), ['2027-12-27', '2028-01-02']);
+assert.deepEqual(S.period('s30', D('2028-03-01')).map(S.toKey), ['2028-02-01', '2028-03-01']);
+assert.equal(S.period('s7', S.step('s7', D('2027-01-10'), -1))[1], S.period('s7', D('2027-01-10'))[0] - 1);
 console.log('Alla tester OK');

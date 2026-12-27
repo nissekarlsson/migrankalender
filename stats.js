@@ -24,7 +24,10 @@ const ANCHOR = ymd(2026, 11, 28);
 export const fortnight = n => ANCHOR + Math.floor((n - ANCHOR) / 14) * 14;
 export const monthStart = (n, add = 0) => ymd(utc(n).getUTCFullYear(), utc(n).getUTCMonth() + add, 1);
 
+const ROLL = { s7: 7, s30: 30, s365: 365 }; // senaste N dagarna till och med n
 export function period(type, n) {
+  if (ROLL[type]) return [n - ROLL[type] + 1, n];
+  if (type === 'v') return [n - weekday(n), n - weekday(n) + 6];
   if (type === '2v') { const a = fortnight(n); return [a, a + 13]; }
   if (type === 'man') return [monthStart(n), monthStart(n, 1) - 1];
   if (type === '3m') return [monthStart(n, -2), monthStart(n, 1) - 1];
@@ -32,6 +35,8 @@ export function period(type, n) {
   return [ymd(y, 0, 1), ymd(y, 11, 31)];
 }
 export function step(type, n, dir) {
+  if (ROLL[type]) return n + ROLL[type] * dir;
+  if (type === 'v') return n + 7 * dir;
   if (type === '2v') return n + 14 * dir;
   return monthStart(n, dir * { man: 1, '3m': 3, ar: 12 }[type]);
 }
@@ -57,6 +62,12 @@ export function summary(data, a, b) {
   }
   for (const f in FIELDS) out[f].avg = out[f].sum / out.days;
   return out;
+}
+// Ifyllda dagar helt utan migrän, huvudvärk och trötthet
+export function freeDays(data, a, b) {
+  let free = 0;
+  for (let n = a; n <= b; n++) { const r = data.get(toKey(n)); if (r && r.m === 0 && r.h === 0 && r.t === 0) free++; }
+  return free;
 }
 export function buckets(data, a, b, unit) {
   const out = [];

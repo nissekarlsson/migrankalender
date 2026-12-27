@@ -43,16 +43,23 @@ nav [aria-current]{background:var(--soft);color:var(--ink);font-weight:700}
 .pad{padding:14px 12px;display:grid;grid-template-columns:minmax(0,1fr);gap:14px}.pad p{margin:0}
 #chips{display:flex;flex-wrap:wrap;gap:6px}
 #chips button{display:flex;align-items:center;gap:7px;padding:0 11px;font-size:14px;border-radius:22px}
-#chips [aria-pressed=false]{color:var(--mute);text-decoration:line-through;background:var(--soft)}#chips [aria-pressed=false] svg{opacity:.3}
-.unit{font-size:15px;color:var(--mute)}.unit select{color:var(--ink);margin-left:4px}
+#chips [aria-pressed=true]{background:color-mix(in srgb,var(--c) 22%,var(--bg));border-color:var(--c);font-weight:600}#chips [aria-pressed=false]{color:var(--mute)}#chips [aria-pressed=false] svg{opacity:.4}
+.seg{display:flex;margin:12px 0;background:var(--soft);border-radius:12px;padding:3px}
+.seg button{flex:1;padding:0 4px;border:0;background:none;font-size:15px}.seg [aria-pressed=true]{background:var(--top);color:#fff;font-weight:600}
 #chart{position:relative;touch-action:pan-y}
 svg{display:block;overflow:visible}svg text{font-size:12px;fill:var(--mute)}
 .empty{padding:48px 16px;text-align:center;color:var(--mute);background:var(--soft);border-radius:12px}
 #tip{position:absolute;top:0;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;line-height:1.4;padding:7px 10px;border-radius:8px;white-space:nowrap}
-#sum .big{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-#sum .big div{background:var(--soft);border-radius:12px;padding:10px;font-size:13px;line-height:1.35}
-#sum b{display:block;font-size:30px;line-height:1.1}#sum i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px}
-#sum p{margin-top:10px;font-size:15px}#sum .note{font-size:13px;color:var(--mute)}
+.pad h2{margin-bottom:8px}.lead{margin-bottom:8px!important;color:var(--mute);font-size:15px}.note{font-size:13px;color:var(--mute)}
+#sum .note,#levels .note{margin-top:10px}
+.board{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+.tile{background:var(--soft);border-radius:16px;padding:12px;font-size:14px;line-height:1.35}
+.tile h3{margin:0;font-size:15px;font-weight:600;display:flex;align-items:center;gap:5px}
+.tile b{display:block;font-size:52px;line-height:1.08;letter-spacing:-.03em}
+.tile small{display:block;font-size:13px;opacity:.8}
+.three .tile{padding:12px 10px;font-size:13px}.three b{font-size:38px;line-height:1.2}
+.tile em{display:block;height:7px;margin:3px 0 6px;border-radius:4px;background:color-mix(in srgb,var(--c) 20%,var(--bg))}.tile em i{display:block;height:100%;border-radius:4px;background:var(--c)}
+.tint{background:color-mix(in srgb,var(--c) 18%,var(--bg))}
 .main{display:flex;align-items:center;justify-content:center;min-height:50px;border-radius:12px;background:var(--top);color:#fff;border:0;font-weight:600;cursor:pointer}
 .alt{background:var(--soft);color:var(--ink)}
 #import{position:absolute;opacity:0;width:1px;height:1px;min-height:0;padding:0}#import:focus-visible{outline:0}label:has(+#import:focus-visible){outline:3px solid var(--t)}
@@ -81,3 +88,4 @@ dialog::backdrop{background:#0009}
 }
 #toast button{margin:-4px -8px -4px 12px;border:0;background:none;color:inherit;font-weight:700;text-decoration:underline}
 .f svg{display:inline-block}
+header button:disabled{opacity:.35}

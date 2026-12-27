@@ -34,7 +34,9 @@
       <div class="row">
         <button id="stat-prev" class="ghost sq" aria-label="Föregående period">‹</button>
         <select id="stat-type" aria-label="Period">
-          <option value="2v">Två veckor</option><option value="man">Månad</option><option value="3m">Tre månader</option><option value="ar">År</option><option value="egen">Egna datum</option>
+          <optgroup label="Senaste"><option value="s7">Senaste veckan</option><option value="s30">Senaste månaden</option><option value="s365">Senaste året</option></optgroup>
+          <optgroup label="Bläddra"><option value="v">Vecka för vecka</option><option value="2v">Två veckor</option><option value="man">Månad för månad</option><option value="3m">Tre månader</option><option value="ar">År för år</option></optgroup>
+          <option value="egen">Egna datum</option>
         </select>
         <button id="stat-next" class="ghost sq" aria-label="Nästa period">›</button>
       </div>
@@ -43,10 +45,17 @@
       </div>
     </header>
     <div class="pad">
-      <div id="chips" role="group" aria-label="Visa i grafen"></div>
-      <label class="unit">Snitt per <select id="stat-unit"><option value="auto">automatiskt</option><option value="dag">dag</option><option value="vecka">vecka</option><option value="manad">månad</option></select></label>
-      <div id="chart"></div>
       <div id="sum"></div>
+      <section id="plot">
+        <h2>Graf</h2>
+        <p class="lead">Välj vad du vill se</p>
+        <div id="many" class="seg" role="group" aria-label="Antal i grafen"><button data-many="0">En i taget</button><button data-many="1">Flera samtidigt</button></div>
+        <div id="chips" role="group" aria-label="Visa i grafen"></div>
+        <div id="units" class="seg" role="group" aria-label="Punkter i grafen"><button data-u="dag">Varje dag</button><button data-u="vecka">Per vecka</button><button data-u="manad">Per månad</button></div>
+        <div id="chart"></div>
+        <p id="chart-note" class="note"></p>
+      </section>
+      <div id="levels"></div>
       <button id="print" class="main">Skriv ut eller spara som PDF</button>
       <details><summary>Visa grafens siffror</summary><div id="tbl"></div></details>
     </div>

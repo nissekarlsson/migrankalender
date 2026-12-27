@@ -1,4 +1,5 @@
 import * as S from './stats.js';
+const ROLLS = { s7: 'Senaste 7 dagarna', s30: 'Senaste 30 dagarna', s365: 'Senaste 365 dagarna' };
 const { FIELDS, toKey, fromKey, utc } = S;
 const $ = id => document.getElementById(id);
 const DAYS = ['mån', 'tis', 'ons', 'tor', 'fre', 'lör', 'sön'];
@@ -174,7 +175,7 @@ for (const id of ['sheet', 'note', 'ask']) $(id).addEventListener('click', e => 
 
 // ---------- statistik ----------
 let sType = pref.get('type', 'man'), sAt = now, show = pref.get('show', { m: 1, h: 1, t: 1, i: 1, s: 1 });
-let own = [now - 13, now];
+let own = [now - 13, now], unitPick = null; // null = välj efter periodens längd
 $('stat-type').value = sType;
 
 const mark = (f, x, y, r = 4.5) => {
@@ -188,18 +189,19 @@ const keyIcon = f => `<svg width="12" height="12" aria-hidden="true">${mark(f, 6
 function view() {
   const [from, to] = sType === 'egen' ? own : S.period(sType, sAt);
   const c = S.counted(data, from, to, now);
-  const u = $('stat-unit').value, unit = u === 'auto' ? S.autoUnit(to - from + 1) : u;
+  const unit = unitPick || S.autoUnit(to - from + 1);
   return { from, to, c, unit, b: c ? S.buckets(data, ...c, unit) : [], sum: c && S.summary(data, ...c) };
 }
 const bName = (b, unit) => unit === 'dag' ? `${DAYS[S.weekday(b.a)]} ${label(b.a)}` : unit === 'vecka' ? `v. ${S.weekNo(b.a)}, ${span(b.a, b.b)}` : `${MON[mon(b.a)]} ${year(b.a)}`;
 
 function chartSvg(v, W) {
-  const pills = PILLS.filter(f => show[f]), L = 24, R = 10, T = 10, H = 220;
+  const pills = PILLS.filter(f => show[f]), L = 24, R = 10, T = 10, any = LINES.some(f => show[f]), H = any ? 220 : 0;
+  const top = show.t && !show.m && !show.h ? 5 : 10; // bara trötthet: skala 0–5
   const rows = T + H + 30, h = rows + pills.length * 48, len = v.to - v.from + 1;
-  const X = n => L + (W - L - R) * (n - v.from) / len, Y = y => T + H - H * y / 10;
+  const X = n => L + (W - L - R) * (n - v.from) / len, Y = y => T + H - H * y / top;
   const mid = b => +((X(b.a) + X(b.b + 1)) / 2).toFixed(1);
   let g = '';
-  for (let y = 0; y <= 10; y += 2) g += `<line x1="${L}" x2="${W - R}" y1="${Y(y)}" y2="${Y(y)}" stroke="var(--line)"/><text x="${L - 6}" y="${Y(y) + 4}" text-anchor="end">${y}</text>`;
+  if (any) for (let y = 0; y <= top; y += top / 5) g += `<line x1="${L}" x2="${W - R}" y1="${Y(y)}" y2="${Y(y)}" stroke="var(--line)"/><text x="${L - 6}" y="${Y(y) + 4}" text-anchor="end">${y}</text>`;
   // Tidsaxel: hela månader för långa perioder, annars datum
   const ticks = [], room = Math.floor((W - L - R) / 52);
   if (len > 62) {
@@ -211,9 +213,11 @@ function chartSvg(v, W) {
     g += `<line x1="${x}" x2="${x}" y1="${T + H}" y2="${T + H + 5}" stroke="var(--mute)"/><text x="${Math.min(x, W - 18)}" y="${T + H + 19}" text-anchor="middle">${t}</text>`;
   }
   for (const f of LINES) if (show[f]) {
-    const p = v.b.map(b => [mid(b), +Y(b[f].avg).toFixed(1)]);
+    // Per dag ritas bara ifyllda dagar, med linje mellan punkterna
+    const p = v.b.filter(b => v.unit !== 'dag' || data.get(toKey(b.a))?.[f] != null).map(b => [mid(b), +Y(b[f].avg).toFixed(1)]);
+    if (!p.length) continue;
     g += `<path d="M${p.map(q => q.join(' ')).join('L')}" fill="none" stroke="var(--${f})" stroke-width="2" stroke-linejoin="round"/>`;
-    if (p.length <= 31) g += p.map(q => mark(f, ...q, p.length > 16 ? 3 : 4.5)).join('');
+    if (v.b.length <= 100) g += p.map(q => mark(f, ...q, v.b.length > 31 ? 2 : v.b.length > 16 ? 3.5 : 4.5)).join('');
   }
   pills.forEach((f, i) => {
     const y = rows + i * 48 + 34;
@@ -227,33 +231,69 @@ const table = (rows, unit, head, notes) => `<table><thead><tr><th>${head}</th>${
   return `<tr${c ? ' class="has"' : ''}><td>${unit === 'vecka' ? 'v. ' + S.weekNo(b.a) + ' ' + label(b.a, false) : unit === 'manad' ? MON[mon(b.a)].slice(0, 3) + ' ' + year(b.a) : DAYS[S.weekday(b.a)] + ' ' + label(b.a)}</td>${ALL.map(f =>
     `<td>${unit === 'dag' ? data.get(toKey(b.a))?.[f] ?? '–' : FIELDS[f].pill ? b[f].sum : dec(b[f].avg)}</td>`).join('')}</tr>${c ? `<tr class="note"><td colspan="6">${esc(c)}</td></tr>` : ''}`;
 }).join('')}</tbody></table>`;
-function sumText(v) {
-  const s = v.sum;
-  return PILLS.map(f => `<p><strong>${FIELDS[f].name}:</strong> ${plural(s[f].sum, 'tablett', 'tabletter')} under ${plural(s[f].n, 'dag', 'dagar')}</p>`).join('') +
-    `<p class="note">Snittet gäller ${span(...v.c)}, ${plural(s.days, 'dag', 'dagar')}. ${plural(s.logged, 'dag är ifylld', 'dagar är ifyllda')}, tomma rutor räknas som 0.</p>`;
+// Sammanfattningen räknar tillfällen (dagar), inte nivåer. Nivåerna visas för sig under grafen.
+const times = n => n === 1 ? 'tillfälle' : 'tillfällen';
+const tile = (head, big, sub, cls = '', style = '') => `<div class="tile ${cls}" style="${style}"><h3>${head}</h3><b>${big}</b><span>${sub}</span></div>`;
+const lineName = f => f === 't' ? 'Trötthet' : FIELDS[f].name;
+function board(v) {
+  const s = v.sum, len = v.to - v.from + 1, free = S.freeDays(data, ...v.c);
+  // Jämför bara när både perioden och den förra är hela
+  const pt = sType === 'egen' ? [v.from - len, v.from - 1] : S.period(sType, S.step(sType, sAt, -1));
+  const pc = S.counted(data, ...pt, now), whole = v.c[0] === v.from && v.c[1] === v.to && pc && pc[0] === pt[0] && pc[1] === pt[1];
+  const p = whole && S.summary(data, ...pc);
+  const before = f => p ? `<small>Förra perioden: ${p[f].n}</small>` : '';
+  return `<h2>Sammanfattning</h2><div class="board">
+    ${LINES.map(f => tile(`${dot(f)} ${lineName(f)}`, s[f].n, times(s[f].n) + before(f), 'tint', `--c:var(--${f})`)).join('')}
+    ${tile('Utan besvär', free, free === 1 ? 'dag' : 'dagar')}
+    ${PILLS.map(f => tile(`${dot(f)} ${FIELDS[f].name}`, s[f].n, `${times(s[f].n)}, ${plural(s[f].sum, 'tablett', 'tabletter')}${before(f)}`, 'tint', `--c:var(--${f})`)).join('')}</div>
+  <p class="note">${span(...v.c)}. Ett tillfälle är en dag. ${plural(s.logged, 'dag är ifylld', 'dagar är ifyllda')} av ${s.days}.</p>`;
 }
+const levels = v => `<h2>Genomsnittlig nivå</h2><div class="board three">${LINES.map(f => tile(lineName(f), dec(v.sum[f].avg),
+  `<em><i style="width:${v.sum[f].avg / FIELDS[f].max * 100}%"></i></em>av ${FIELDS[f].max}, högst ${v.sum[f].max}`, '', `--c:var(--${f})`)).join('')}</div>
+  <p class="note">Dagar som inte är ifyllda räknas som 0.</p>`;
 const EMPTY = '<p class="empty">Det finns inget att visa för den här perioden än. Fyll i kalendern eller välj en annan period.</p>';
 
 let cur;
 function drawStat() {
   const v = cur = view();
-  $('stat-unit').options[0].textContent = { dag: 'dag', vecka: 'vecka', manad: 'månad' }[S.autoUnit(v.to - v.from + 1)] + ' (automatiskt)';
-  $('stat-title').textContent = sType === 'man' ? MON[mon(v.from)][0].toUpperCase() + MON[mon(v.from)].slice(1) + ' ' + year(v.from) : sType === 'ar' ? 'År ' + year(v.from) : span(v.from, v.to);
+  for (const b of $('many').children) b.setAttribute('aria-pressed', +b.dataset.many === many);
+  for (const b of $('units').children) b.setAttribute('aria-pressed', b.dataset.u === v.unit);
+  $('stat-title').textContent = sType === 'man' ? MON[mon(v.from)][0].toUpperCase() + MON[mon(v.from)].slice(1) + ' ' + year(v.from) : sType === 'ar' ? 'År ' + year(v.from) : sType === 'v' ? `Vecka ${S.weekNo(v.from)}, ${span(v.from, v.to)}` : ROLLS[sType] && v.to === now ? ROLLS[sType] : span(v.from, v.to);
+  $('stat-next').disabled = v.to >= now;
   $('own').hidden = sType !== 'egen'; $('stat-prev').hidden = $('stat-next').hidden = sType === 'egen';
   if (document.activeElement !== $('own-from')) $('own-from').value = toKey(own[0]);
   if (document.activeElement !== $('own-to')) $('own-to').value = toKey(own[1]);
-  $('chips').innerHTML = ALL.map(f => `<button data-f="${f}" aria-pressed="${!!show[f]}">${LINES.includes(f) ? keyIcon(f) : dot(f)}${longName(f)}</button>`).join('');
-  $('chart').innerHTML = v.c ? chartSvg(v, $('chart').clientWidth) + '<div id="tip" hidden></div>' : EMPTY;
-  $('sum').innerHTML = v.c ? `<div class="big">${LINES.map(f => `<div><i style="background:var(--${f})"></i>${f === 't' ? 'Trötthet' : FIELDS[f].name}<b>${dec(v.sum[f].avg)}</b>i snitt av ${FIELDS[f].max}<br>högst ${v.sum[f].max}<br>${plural(v.sum[f].n, 'dag', 'dagar')}</div>`).join('')}</div>${sumText(v)}` : '';
+  $('chips').innerHTML = ALL.map(f => `<button data-f="${f}" aria-pressed="${!!show[f]}" style="--c:var(--${f})">${LINES.includes(f) ? keyIcon(f) : dot(f)}${longName(f)}</button>`).join('');
+  $('chart').innerHTML = v.c ? chartSvg(v, $('chart').clientWidth || 330) + '<div id="tip" hidden></div>' : EMPTY;
+  $('sum').innerHTML = v.c ? board(v) : '';
+  $('levels').innerHTML = v.c ? levels(v) : '';
+  $('plot').hidden = !v.c;
+  $('chart-note').textContent = !ALL.some(f => show[f]) ? 'Välj minst en sak ovanför.' : !LINES.some(f => show[f]) ? 'Siffrorna är antal tabletter.' : v.unit === 'dag' ? 'En punkt för varje ifylld dag. Tryck i grafen för att se siffrorna.' : `Varje punkt är snittet för en ${v.unit === 'vecka' ? 'vecka' : 'månad'}. Tryck i grafen för att se siffrorna.`;
   $('tbl').innerHTML = v.c ? table(v.b, v.unit, 'Snitt') : '';
   $('print').hidden = !v.c;
 }
-$('chips').onclick = e => { const b = e.target.closest('button'); if (!b) return; const f = b.dataset.f; show[f] = show[f] ? 0 : 1; pref.set('show', show); drawStat(); $('chips').querySelector(`[data-f=${f}]`).focus(); };
-$('stat-type').onchange = e => {
-  if (e.target.value === 'egen' && sType !== 'egen') own = S.period(sType, sAt);
-  sType = e.target.value; pref.set('type', sType); drawStat();
+// En i taget eller flera samtidigt
+let many = pref.get('many', 1);
+$('chips').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const f = b.dataset.f;
+  if (many) show[f] = show[f] ? 0 : 1; else show = { [f]: 1 };
+  pref.set('show', show); drawStat(); $('chips').querySelector(`[data-f=${f}]`).focus({ preventScroll: true });
 };
-$('stat-unit').onchange = drawStat;
+$('many').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  many = +b.dataset.many; pref.set('many', many);
+  show = many ? { m: 1, h: 1, t: 1, i: 1, s: 1 } : { [ALL.find(f => show[f]) || 'm']: 1 };
+  pref.set('show', show); drawStat();
+};
+$('stat-type').onchange = e => {
+  const t = e.target.value;
+  if (t === 'egen' && sType !== 'egen') own = S.period(sType, sAt);
+  if (sType !== 'egen') { const [a, b] = S.period(sType, sAt); if (a <= now && now <= b) sAt = now; }
+  if (t in ROLLS) sAt = now;
+  unitPick = null; sType = e.target.value; pref.set('type', sType); drawStat();
+};
+$('units').onclick = e => { const b = e.target.closest('button'); if (b) { unitPick = b.dataset.u; drawStat(); } };
 $('stat-prev').onclick = () => { sAt = S.step(sType, sAt, -1); drawStat(); };
 $('stat-next').onclick = () => { sAt = S.step(sType, sAt, 1); drawStat(); };
 $('own-from').onchange = $('own-to').onchange = e => {
@@ -284,11 +324,13 @@ function paper() {
   const v = view();
   if (!v.c) { $('paper').innerHTML = '<h1>Migränkalender</h1><p>Inga uppgifter för perioden.</p>'; return; }
   $('paper').innerHTML = `<h1>Migränkalender ${span(v.from, v.to)}</h1>
-    <div class="key">${LINES.filter(f => show[f]).map(f => `<span>${keyIcon(f)}${longName(f)}</span>`).join('')}<span>Snitt per ${{ dag: 'dag', vecka: 'vecka', manad: 'månad' }[v.unit]}</span></div>
+    <div class="key">${LINES.filter(f => show[f]).map(f => `<span>${keyIcon(f)}${longName(f)}</span>`).join('')}<span>${{ dag: 'Nivå varje dag', vecka: 'Snitt per vecka', manad: 'Snitt per månad' }[v.unit]}</span></div>
     ${chartSvg(v, 660).replace(' id="cross"', '')}
     <h2>Sammanfattning</h2>
-    <table><thead><tr><th></th><th>Snitt</th><th>Högst</th><th>Dagar</th></tr></thead><tbody>${LINES.map(f => `<tr><td>${longName(f)}</td><td>${dec(v.sum[f].avg)}</td><td>${v.sum[f].max}</td><td>${v.sum[f].n}</td></tr>`).join('')}</tbody></table>
-    ${sumText(v)}
+    <table><thead><tr><th></th><th>Tillfällen</th><th>Tabletter</th></tr></thead><tbody>${ALL.map(f => `<tr><td>${lineName(f)}</td><td>${v.sum[f].n}</td><td>${FIELDS[f].pill ? v.sum[f].sum : ''}</td></tr>`).join('')}</tbody></table>
+    <h2>Genomsnittlig nivå</h2>
+    <table><thead><tr><th></th><th>Snitt</th><th>Högst</th></tr></thead><tbody>${LINES.map(f => `<tr><td>${longName(f)}</td><td>${dec(v.sum[f].avg)}</td><td>${v.sum[f].max}</td></tr>`).join('')}</tbody></table>
+    <p>Gäller ${span(...v.c)}. Ett tillfälle är en dag. ${plural(v.sum.logged, 'dag är ifylld', 'dagar är ifyllda')} av ${v.sum.days}, övriga räknas som 0 i snittet.</p>
     <h2>Dag för dag</h2>${table(S.buckets(data, ...v.c, 'dag'), 'dag', 'Dag', true)}`;
 }
 addEventListener('beforeprint', paper);
@@ -331,6 +373,11 @@ function open(v) {
   scrollTo(0, 0); draw();
 }
 document.querySelector('nav').onclick = e => { const b = e.target.closest('button'); if (b) open(b.dataset.v); };
+addEventListener('keydown', e => {
+  if (!['ArrowLeft', 'ArrowRight'].includes(e.key) || e.altKey || e.ctrlKey || e.metaKey || e.target.closest('input,select,textarea') || document.querySelector('dialog[open]')) return;
+  const b = { kal: 'kal', stat: 'stat' }[tab] && $(`${tab}-${e.key === 'ArrowLeft' ? 'prev' : 'next'}`);
+  if (b && !b.hidden && !b.disabled) { e.preventDefault(); b.click(); }
+});
 $('remind-go').onclick = () => open('kopia');
 document.addEventListener('visibilitychange', async () => {
   if (document.hidden && $('note').open) saveNote().catch(() => {});
