@@ -1,0 +1,38 @@
+import assert from 'node:assert/strict';
+import * as S from './stats.js';
+const D = S.fromKey, M = o => new Map(Object.entries(o).map(([d, r]) => [d, { d, ...r }]));
+const data = M({ '2027-01-04': { m: 8, i: 2 }, '2027-01-06': { m: 4, t: 5 } });
+// tomma dagar = 0
+let s = S.summary(data, D('2027-01-04'), D('2027-01-07'));
+assert.equal(s.m.avg, 3); assert.equal(s.m.n, 2); assert.equal(s.m.max, 8); assert.equal(s.logged, 2); assert.equal(s.i.sum, 2);
+// före första anteckningen och framtiden räknas inte
+assert.deepEqual(S.counted(data, D('2027-01-01'), D('2027-01-31'), D('2027-01-10')), [D('2027-01-04'), D('2027-01-10')]);
+assert.equal(S.counted(data, D('2028-01-01'), D('2028-01-31'), D('2027-01-10')), null);
+assert.equal(S.counted(new Map(), 0, 1e5, 1e5), null);
+// skottdag
+assert.equal(S.toKey(D('2028-02-28') + 1), '2028-02-29');
+assert.deepEqual(S.period('man', D('2028-02-10')).map(S.toKey), ['2028-02-01', '2028-02-29']);
+assert(!S.validKey('2027-02-29')); assert(S.validKey('2028-02-29'));
+// årsskifte, veckor
+assert.equal(S.weekNo(D('2027-01-01')), 53); assert.equal(S.weekNo(D('2027-01-04')), 1); assert.equal(S.weekNo(D('2028-12-31')), 52);
+assert.equal(S.weekday(D('2027-01-04')), 0); assert.equal(S.weekday(D('2027-01-03')), 6);
+assert.equal(S.toKey(S.step('ar', D('2027-05-05'), 1)), '2028-05-01');
+assert.deepEqual(S.period('3m', D('2027-01-15')).map(S.toKey), ['2026-11-01', '2027-01-31']);
+// tvåveckorsblock täcker flera år utan glapp
+for (let n = D('2026-01-01'); n < D('2032-01-01'); n++) { const f = S.fortnight(n); assert(f <= n && n < f + 14 && S.weekday(f) === 0); }
+// sommartid (mars 2027), lokal tid nära midnatt
+assert.equal(S.toKey(S.today(new Date(2027, 2, 28, 23, 59))), '2027-03-28');
+assert.equal(S.toKey(S.today(new Date(2027, 2, 29, 0, 1))), '2027-03-29');
+// grupper
+const b = S.buckets(data, D('2027-01-04'), D('2027-02-02'), 'manad');
+assert.deepEqual(b.map(x => x.days), [28, 2]);
+assert.equal(S.buckets(data, D('2027-01-06'), D('2027-01-12'), 'vecka').length, 2);
+// säkerhetskopia
+const days = [...data.values()];
+assert.deepEqual(S.parseBackup(JSON.stringify({ app: 'migrankalender', days })), days);
+for (const bad of [{ d: '2027-02-30' }, { d: '2027-01-01', m: 11 }, { d: '2027-01-01', t: 6 }, { d: '2027-01-01', m: '<b>' }])
+  assert.throws(() => S.parseBackup(JSON.stringify({ app: 'migrankalender', days: [bad] })));
+const wn = [{ d: '2027-01-01', c: 'sov dåligt' }];
+assert.deepEqual(S.parseBackup(JSON.stringify({ app: 'migrankalender', days: wn })), wn);
+assert.throws(() => S.parseBackup(JSON.stringify({ app: 'migrankalender', days: [{ d: '2027-01-01', c: 5 }] })));
+console.log('Alla tester OK');

@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,interactive-widget=resizes-content">
+<title>Migränkalender</title>
+<meta name="theme-color" content="#4a1d3f">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <main id="v-kal">
+    <header>
+      <div class="row"><h1 id="kal-title"></h1><button id="kal-today" class="ghost">Idag</button></div>
+      <div class="row">
+        <button id="kal-prev" class="ghost sq" aria-label="Två veckor bakåt">‹</button>
+        <select id="kal-month" aria-label="Månad"></select>
+        <input id="kal-year" type="number" inputmode="numeric" min="2000" max="2999" aria-label="År">
+        <button id="kal-next" class="ghost sq" aria-label="Två veckor framåt">›</button>
+      </div>
+    </header>
+    <p id="remind" hidden><span>Det är dags att spara en säkerhetskopia.</span><button id="remind-go">Öppna</button></p>
+    <div id="grid"></div>
+  </main>
+
+  <main id="v-stat" hidden>
+    <header>
+      <div class="row"><h1 id="stat-title"></h1></div>
+      <div class="row">
+        <button id="stat-prev" class="ghost sq" aria-label="Föregående period">‹</button>
+        <select id="stat-type" aria-label="Period">
+          <option value="2v">Två veckor</option><option value="man">Månad</option><option value="3m">Tre månader</option><option value="ar">År</option><option value="egen">Egna datum</option>
+        </select>
+        <button id="stat-next" class="ghost sq" aria-label="Nästa period">›</button>
+      </div>
+      <div class="row" id="own" hidden>
+        <label>Från<input id="own-from" type="date"></label><label>Till<input id="own-to" type="date"></label>
+      </div>
+    </header>
+    <div class="pad">
+      <div id="chips" role="group" aria-label="Visa i grafen"></div>
+      <label class="unit">Snitt per <select id="stat-unit"><option value="auto">automatiskt</option><option value="dag">dag</option><option value="vecka">vecka</option><option value="manad">månad</option></select></label>
+      <div id="chart"></div>
+      <div id="sum"></div>
+      <button id="print" class="main">Skriv ut eller spara som PDF</button>
+      <details><summary>Visa grafens siffror</summary><div id="tbl"></div></details>
+    </div>
+  </main>
+
+  <main id="v-kopia" hidden>
+    <header><div class="row"><h1>Säkerhetskopia</h1></div></header>
+    <div class="pad">
+      <p>Dina uppgifter finns bara i den här mobilen. Om du avinstallerar appen, rensar webbläsarens data eller byter mobil försvinner de. Spara därför en kopia då och då, till exempel på Google Drive.</p>
+      <p id="copy-info"></p>
+      <button id="export" class="main">Spara kopia</button>
+      <label class="main alt" for="import">Återställ från kopia</label>
+      <input id="import" type="file" accept=".json,application/json">
+    </div>
+  </main>
+
+  <nav>
+    <button data-v="kal">Kalender</button><button data-v="stat">Statistik</button><button data-v="kopia">Kopia</button>
+  </nav>
+  <dialog id="sheet"><h2 id="sheet-title"></h2><p id="sheet-hint"></p><div id="nums"></div><div class="row"><button id="clear">Rensa</button><button id="close">Stäng</button></div></dialog>
+  <dialog id="note"><h2 id="note-title"></h2><textarea id="note-text" rows="5" maxlength="1000" aria-labelledby="note-title" placeholder="Till exempel sömn, mat, stress eller väder"></textarea><div class="row"><button id="note-ok" class="main">Klar</button></div></dialog>
+  <dialog id="ask"><h2>Ersätta alla uppgifter?</h2><p id="ask-text"></p><div class="row"><button id="ask-no">Avbryt</button><button id="ask-yes" class="danger">Ersätt</button></div></dialog>
+  <p id="toast" role="status" hidden></p>
+</div>
+<div id="paper"></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
