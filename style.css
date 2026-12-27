@@ -77,3 +77,4 @@ dialog::backdrop{background:#0009}
 #none{width:100%;min-height:50px;margin-bottom:8px;font-weight:600}#none[aria-pressed=true]{outline:3px solid var(--ink)}dialog .row button{flex:1}.danger{background:#a3123f;color:#fff;border:0}
 #toast{position:fixed;inset:auto 16px 88px;margin:auto;width:fit-content;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;z-index:3}
 header button:disabled{opacity:.35}
+.rep{background:var(--soft);border-radius:16px;padding:14px 12px;margin-top:8px}.rep h3{margin:0;font-size:17px}.rep p{margin:2px 0 10px;font-size:15px;color:var(--mute)}.rep button{flex:1;padding:0 6px;font-size:15px;min-height:50px}

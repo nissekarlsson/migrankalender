@@ -56,8 +56,12 @@
         <p id="chart-note" class="note"></p>
       </section>
       <div id="levels"></div>
-      <button id="pdf" class="main">Spara som PDF</button>
-      <button id="share" class="main alt">Dela eller skriv ut PDF</button>
+      <section id="reports">
+        <h2>Rapporter</h2>
+        <p id="rep-period" class="lead"></p>
+        <div class="rep"><h3>Sammanfattning</h3><p>Graf, antal tillfällen och genomsnittlig nivå på en sida.</p><div class="row"><button data-kind="sum" data-act="save" class="main">Spara PDF</button><button data-kind="sum" data-act="share">Dela eller skriv ut</button></div></div>
+        <div class="rep"><h3>Dag för dag</h3><p>Alla uppgifter och kommentarer i en tabell.</p><div class="row"><button data-kind="raw" data-act="save" class="main">Spara PDF</button><button data-kind="raw" data-act="share">Dela eller skriv ut</button></div></div>
+      </section>
       <details><summary>Visa grafens siffror</summary><div id="tbl"></div></details>
     </div>
   </main>

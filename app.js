@@ -274,7 +274,9 @@ function drawStat() {
   $('plot').hidden = !v.c;
   $('chart-note').textContent = !ALL.some(f => show[f]) ? 'Välj minst en sak ovanför.' : !LINES.some(f => show[f]) ? 'Siffrorna är antal tabletter.' : v.unit === 'dag' ? 'En punkt för varje ifylld dag. Tryck i grafen för att se siffrorna.' : `Varje punkt är snittet för en ${v.unit === 'vecka' ? 'vecka' : 'månad'}. Tryck i grafen för att se siffrorna.`;
   $('tbl').innerHTML = v.c ? table(v.b, v.unit, 'Snitt') : '';
-  $('pdf').hidden = !v.c; $('share').hidden = !v.c || !canShare;
+  $('reports').hidden = !v.c;
+  $('rep-period').textContent = `Gäller vald period: ${span(v.from, v.to)}`;
+  for (const b of document.querySelectorAll('[data-act=share]')) b.hidden = !canShare;
 }
 // En i taget eller flera samtidigt
 let many = pref.get('many', 1);
@@ -325,7 +327,8 @@ new ResizeObserver(() => { const w = $('chart').clientWidth; if (w && w !== last
 
 // ---------- pdf ----------
 // Filen byggs direkt i appen, eftersom mobilens utskriftsruta kan ge tomma sidor
-function makePdf(v) {
+// Två rapporter: 'sum' = sammanfattning som i Statistik, 'raw' = alla uppgifter dag för dag
+function makePdf(v, kind) {
   // Svartvitt: linjerna skiljs åt med streck och form. All statistik tas med, oavsett vad som är valt i appens graf.
   const C = { mute: '#444444', line: '#c4c4c4' };
   const LINE = { m: ['#000000', 1.6, ''], h: ['#000000', 1, '4 2.5'], t: ['#808080', 1.3, ''] };
@@ -338,9 +341,37 @@ function makePdf(v) {
   };
   const need = (h, again) => { if (y + h > PAGE.h - 48) { d.add(); y = 56; again?.(); } };
   const full = n => `${day(n)} ${MON[mon(n)]} ${year(n)}`;
-  d.text(X0, y, 'Migränkalender', { size: 20, bold: true }); y += 21;
+  d.text(X0, y, kind === 'raw' ? 'Migränkalender: dag för dag' : 'Migränkalender: sammanfattning', { size: 20, bold: true }); y += 21;
   d.text(X0, y, `Tidsperiod: ${full(v.from)} – ${full(v.to)}`, { size: 13, bold: true }); y += 15;
   d.text(X0, y, `${v.c[0] !== v.from || v.c[1] !== v.to ? `Uppgifter finns för ${full(v.c[0])} – ${full(v.c[1])}. ` : ''}${plural(v.sum.logged, 'dag är ifylld', 'dagar är ifyllda')} av ${v.sum.days}.`, { size: 9.5, color: C.mute }); y += 24;
+  // Tabell med smala kolumner och streck emellan. ws = kolumnbredder. Text i en rad får vara en lista med rader (kommentarer).
+  const tbl = (title, head, rows, ws) => {
+    const at = ws.reduce((a, w) => [...a, a.at(-1) + w], [X0]), end = at.at(-1), GREY = '#8c8c8c';
+    const row = (cells, bold, first) => {
+      const n = Math.max(1, ...cells.map(c => Array.isArray(c) ? c.length : 1)), y0 = y - 11, y1 = y + 5 + (n - 1) * 11;
+      cells.forEach((c, i) => {
+        if (Array.isArray(c)) c.forEach((t, k) => d.text(at[i] + 5, y + k * 11, t, { size: 9 }));
+        else if (i && ws[i] < 100) d.text((at[i] + at[i + 1]) / 2, y, c, { size: 9.5, bold, align: 'center' });
+        else d.text(at[i] + 5, y, c, { size: 9.5, bold });
+      });
+      if (first) d.line([[X0, y0], [end, y0]], GREY, .6);
+      d.line([[X0, y1], [end, y1]], GREY, .6);
+      for (const x of at) d.line([[x, y0], [x, y1]], GREY, .6);
+      y = y1 + 11;
+    };
+    need(60); if (title) { y += 12; d.text(X0, y, title, { size: 13, bold: true }); y += 20; }
+    const hd = () => row(head, true, true);
+    hd();
+    for (const r of rows) {
+      const note = r.find(Array.isArray) || [];
+      // Mycket långa kommentarer delas upp så att de alltid får plats på en sida
+      for (let k = 0; k === 0 || k < note.length; k += 40) {
+        const part = r.map(c => Array.isArray(c) ? c.slice(k, k + 40) : k ? '' : c);
+        need(6 + Math.max(0, Math.min(note.length - k, 40) - 1) * 11, hd); row(part);
+      }
+    }
+  };
+  const summaryPart = () => {
   d.text(X0, y, `Graf: ${{ dag: 'nivå varje dag', vecka: 'snitt per vecka', manad: 'snitt per månad' }[v.unit]}`, { size: 13, bold: true }); y += 17;
   let lx = X0;
   for (const f of LINES) { d.line([[lx, y - 3.5], [lx + 24, y - 3.5]], ...LINE[f]); dotAt(f, lx + 12, y - 3.5, 3.2); d.text(lx + 30, y, f === 't' ? longName(f) : `${longName(f)} (1–10)`); lx += 54 + width(longName(f) + (f === 't' ? '' : ' (1–10)'), 10); }
@@ -361,39 +392,35 @@ function makePdf(v) {
     for (const b of v.b) if (b[f].sum) d.text(mid(b), y + 13, String(b[f].sum), { size: v.b.length > 60 ? 5 : 8, bold: true, align: 'center' });
     d.line([[L, y + 17], [X1, y + 17]], C.line, .6); y += 30;
   }
-  // tabeller: första kolumnen vänsterställd, övriga högerställda vid angivna lägen
-  const rule = () => d.line([[X0, y + 5], [X1, y + 5]], C.line, .6);
-  const rowOf = (cells, at, bold) => { cells.forEach((c, i) => d.text(i ? at[i] : X0 + 2, y, c, { size: 9.5, bold, align: i ? 'right' : 'left' })); };
-  const tbl = (title, head, rows, at) => {
-    need(60); y += 12; d.text(X0, y, title, { size: 13, bold: true }); y += 18;
-    const hd = () => { rowOf(head, at, true); rule(); y += 16; };
-    hd();
-    for (const r of rows) {
-      const note = r.note ? wrap(r.note, 9, X1 - X0 - 24) : [];
-      need(16 + Math.min(note.length, 3) * 12, hd); rowOf(r.cells || r, at);
-      for (const line of note) { y += 12; need(6, hd); d.text(X0 + 16, y, line, { size: 9, color: C.mute }); }
-      rule(); y += 16;
-    }
-  };
-  tbl('Sammanfattning', ['', 'Tillfällen', 'Tabletter'], ALL.map(f => [lineName(f), String(v.sum[f].n), FIELDS[f].pill ? String(v.sum[f].sum) : '']).concat([['Dagar utan besvär', String(S.freeDays(data, ...v.c)), '']]), [0, 330, X1 - 2]);
-  tbl('Genomsnittlig nivå', ['', 'Snitt', 'Högst'], LINES.map(f => [longName(f), dec(v.sum[f].avg), String(v.sum[f].max)]), [0, 330, X1 - 2]);
+  tbl('Sammanfattning', ['', 'Tillfällen', 'Tabletter'], ALL.map(f => [lineName(f), String(v.sum[f].n), FIELDS[f].pill ? String(v.sum[f].sum) : '']).concat([['Dagar utan besvär', String(S.freeDays(data, ...v.c)), '']]), [115, 62, 62]);
+  tbl('Genomsnittlig nivå', ['', 'Snitt', 'Högst'], LINES.map(f => [longName(f), dec(v.sum[f].avg), String(v.sum[f].max)]), [115, 62, 62]);
   need(20);
   d.text(X0, y, 'Ett tillfälle är en dag. Dagar som inte är ifyllda räknas som 0 i genomsnittet.', { size: 8.5, color: C.mute }); y += 14;
-  tbl('Dag för dag', ['Dag', ...ALL.map(f => FIELDS[f].name)], S.buckets(data, ...v.c, 'dag').map(b => {
-    const r = data.get(toKey(b.a)) || {};
-    return { cells: [`${DAYS[S.weekday(b.a)]} ${label(b.a)}`, ...ALL.map(f => String(r[f] ?? '–'))], note: r.c };
-  }), [0, 215, 300, 360, 445, X1 - 2]);
+  };
+  if (kind === 'sum') summaryPart();
+  else {
+    const rows = S.buckets(data, ...v.c, 'dag').map(b => [b.a, data.get(toKey(b.a)) || {}]), notes = rows.some(([, r]) => r.c);
+    const ws = [82, 44, 60, 38, 53, 66], left = X1 - X0 - ws.reduce((a, w) => a + w);
+    tbl('', ['Dag', ...ALL.map(f => FIELDS[f].name), ...(notes ? ['Kommentar'] : [])], rows.map(([n, r]) =>
+      [`${DAYS[S.weekday(n)]} ${label(n)}`, ...ALL.map(f => String(r[f] ?? '–')), ...(notes ? [r.c ? wrap(r.c, 9, left - 10) : ''] : [])]), notes ? [...ws, left] : ws);
+  }
+  if (kind === 'raw') { need(14); d.text(X0, y + 2, '– betyder inte ifyllt. 0 betyder inga besvär eller inga tabletter. Ibumetin och Sumatriptan är antal tabletter.', { size: 8.5, color: C.mute }); }
   d.pages.forEach((p, i) => { d.pages.push(p); d.text(X0, PAGE.h - 26, span(v.from, v.to), { size: 8, color: C.mute }); d.text(X1, PAGE.h - 26, `Sida ${i + 1} av ${d.pages.length - 1}`, { size: 8, color: C.mute, align: 'right' }); d.pages.pop(); });
-  return new File([d.bytes(`Migränkalender ${span(v.from, v.to)}`)], `migrankalender-${toKey(v.from)}-${toKey(v.to)}.pdf`, { type: 'application/pdf' });
+  return new File([d.bytes(`Migränkalender ${span(v.from, v.to)}`)], `migran-${kind === 'raw' ? 'dag-for-dag' : 'sammanfattning'}-${toKey(v.from)}-till-${toKey(v.to)}.pdf`, { type: 'application/pdf' });
 }
 function download(file) {
   const a = document.createElement('a'), url = URL.createObjectURL(file);
   a.href = url; a.download = file.name; a.click();
   setTimeout(() => URL.revokeObjectURL(url), 6e4);
 }
-const pdfOr = fn => () => { let file; try { file = makePdf(view()); } catch { toast('Det gick inte att skapa PDF-filen.'); return; } fn(file); };
-$('pdf').onclick = pdfOr(file => { download(file); toast('PDF-filen sparas i mappen Hämtade filer.'); });
-$('share').onclick = pdfOr(async file => { try { await navigator.share({ files: [file], title: 'Migränkalender' }); } catch (e) { if (e.name !== 'AbortError') { download(file); toast('Det gick inte att dela. PDF-filen sparas i Hämtade filer i stället.'); } } });
+$('reports').onclick = async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  let file;
+  try { file = makePdf(view(), b.dataset.kind); } catch { toast('Det gick inte att skapa PDF-filen.'); return; }
+  if (b.dataset.act === 'save') { download(file); toast('PDF-filen sparas i mappen Hämtade filer.'); return; }
+  try { await navigator.share({ files: [file], title: 'Migränkalender' }); }
+  catch (err) { if (err.name !== 'AbortError') { download(file); toast('Det gick inte att dela. PDF-filen sparas i Hämtade filer i stället.'); } }
+};
 let canShare = false;
 try { canShare = !!navigator.canShare?.({ files: [new File(['x'], 'x.pdf', { type: 'application/pdf' })] }); } catch {}
 
