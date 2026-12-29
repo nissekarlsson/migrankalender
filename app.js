@@ -65,7 +65,7 @@ $('kal-month').innerHTML = MON.map((m, i) => `<option value="${i}">${m[0].toUppe
 const dot = f => FIELDS[f].pill
   ? `<svg width="14" height="12" viewBox="0 0 14 12" aria-hidden="true"><g transform="rotate(-35 7 6)" stroke="var(--${f})" stroke-width="1.4"><rect x="1" y="3" width="12" height="6" rx="3" fill="var(--bg)"/><path d="M7 3H4a3 3 0 0 0 0 6h3z" fill="var(--${f})"/></g></svg>`
   : `<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><circle cx="5" cy="5" r="4.5" fill="var(--${f})"/></svg>`;
-const CHECK = '<svg width="12" height="10" viewBox="0 0 12 10" aria-hidden="true"><path d="M1.5 5.2 4.5 8.2 10.5 1.5" fill="none" stroke="var(--ink)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const CHECK = '<svg width="12" height="10" viewBox="0 0 12 10" aria-hidden="true"><path d="M1.5 5.2 4.5 8.2 10.5 1.5" fill="none" stroke="var(--ok)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 // Fylld bubbla = besvär eller tabletter. Bock = ifylld dag utan besvär och utan tabletter. Ingenting = inte ifyllt.
 const marks = r => {
   const on = ALL.filter(f => r[f]);

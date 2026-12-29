@@ -1,5 +1,5 @@
 // Höj versionen när någon fil ändras, annars får mobilen inte den nya.
-const PREFIX = 'migrankalender-', CACHE = PREFIX + 'v7';
+const PREFIX = 'migrankalender-', CACHE = PREFIX + 'v8';
 const FILES = ['./', 'style.css', 'app.js', 'stats.js', 'pdf.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => {
   self.skipWaiting();
