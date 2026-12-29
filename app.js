@@ -128,7 +128,7 @@ $('day').onclick = e => {
 };
 function drawSheet() {
   const F = FIELDS[cell.f], v = data.get(toKey(cell.n))?.[cell.f];
-  $('sheet-title').textContent = F.pill ? `Hur många ${F.name}?` : cell.f === 't' ? 'Hur trött är du?' : `Hur stark är din ${F.name.toLowerCase()}?`;
+  $('sheet-title').textContent = F.pill ? `Hur många ${F.name}?` : cell.f === 't' ? 'Hur trött är du utan migrän?' : `Hur stark är din ${F.name.toLowerCase()}?`;
   $('sheet-hint').textContent = `${flow ? `${ALL.indexOf(cell.f) + 1} av ${ALL.length}. ` : ''}${F.pill ? 'Antal tabletter' : cell.f === 't' ? '1 är lite trött, 5 är tröttast' : '1 är svagast, 10 är värst'}, ${DAYS[S.weekday(cell.n)]} ${day(cell.n)} ${MON[mon(cell.n)]}`;
   $('nums').innerHTML = Array.from({ length: F.max }, (_, i) =>
     `<button data-v="${i + 1}" aria-pressed="${v === i + 1}" style="--c:var(--${cell.f});--p:${pct(cell.f, F.pill ? 1 : i + 1)}">${i + 1}</button>`).join('');
@@ -153,14 +153,10 @@ async function save(v) { // null = ta bort, undefined = hoppa över
 }
 // Ett tryck: inga besvär och inga tabletter. Kommentaren behålls.
 async function nothing(n) {
-  const r = data.get(toKey(n)) || {}, old = Object.fromEntries(ALL.map(f => [f, r[f] ?? null]));
+  const r = data.get(toKey(n)) || {};
   if (ALL.every(f => r[f] === 0)) return toast('Dagen är redan ifylld som ingenting alls.');
   try { await setFields(n, Object.fromEntries(ALL.map(f => [f, 0]))); } catch { return toast('Det gick inte att spara. Försök igen.'); }
   drawCal(); $('nothing')?.focus({ preventScroll: true });
-  toast('Sparat: inga besvär och inga tabletter.', async () => {
-    try { await setFields(n, old); } catch { toast('Det gick inte att ångra.'); }
-    drawCal();
-  });
 }
 let saving = false; // ett tryck i taget, så att dubbeltryck inte hoppar över en fråga
 const tap = async v => { if (saving) return; saving = true; try { await save(v); } finally { setTimeout(() => { saving = false; }, 250); } };
@@ -252,7 +248,7 @@ const table = (rows, unit, head) => `<table><thead><tr><th>${head}</th>${ALL.map
 // Sammanfattningen räknar tillfällen (dagar), inte nivåer. Nivåerna visas för sig under grafen.
 const times = n => n === 1 ? 'tillfälle' : 'tillfällen';
 const tile = (head, big, sub, cls = '', style = '') => `<div class="tile ${cls}" style="${style}"><h3>${head}</h3><b>${big}</b><span>${sub}</span></div>`;
-const lineName = f => f === 't' ? 'Trötthet' : FIELDS[f].name;
+const lineName = f => f === 't' ? 'Trötthet utan migrän' : FIELDS[f].name;
 function board(v) {
   const s = v.sum, len = v.to - v.from + 1, free = S.freeDays(data, ...v.c);
   // Jämför bara när både perioden och den förra är hela
@@ -364,7 +360,8 @@ function makePdf(v, kind) {
     const row = (cells, bold, first) => {
       const n = Math.max(1, ...cells.map(c => Array.isArray(c) ? c.length : 1)), y0 = y - 11, y1 = y + 5 + (n - 1) * 11;
       cells.forEach((c, i) => {
-        if (Array.isArray(c)) c.forEach((t, k) => d.text(at[i] + 5, y + k * 11, t, { size: 9 }));
+        if (Array.isArray(c) && bold) c.forEach((t, k) => d.text((at[i] + at[i + 1]) / 2, y + k * 11, t, { size: 9.5, bold, align: 'center' }));
+        else if (Array.isArray(c)) c.forEach((t, k) => d.text(at[i] + 5, y + k * 11, t, { size: 9 }));
         else if (i && ws[i] < 100) d.text((at[i] + at[i + 1]) / 2, y, c, { size: 9.5, bold, align: 'center' });
         else d.text(at[i] + 5, y, c, { size: 9.5, bold });
       });
@@ -406,16 +403,16 @@ function makePdf(v, kind) {
     for (const b of v.b) if (b[f].sum) d.text(mid(b), y + 13, String(b[f].sum), { size: v.b.length > 60 ? 5 : 8, bold: true, align: 'center' });
     d.line([[L, y + 17], [X1, y + 17]], C.line, .6); y += 30;
   }
-  tbl('Sammanfattning', ['', 'Tillfällen', 'Tabletter'], ALL.map(f => [lineName(f), String(v.sum[f].n), FIELDS[f].pill ? String(v.sum[f].sum) : '']).concat([['Dagar utan besvär', String(S.freeDays(data, ...v.c)), '']]), [115, 62, 62]);
-  tbl('Genomsnittlig nivå, dagar med besvär', ['', 'Snitt', 'Högst'], LINES.map(f => [longName(f), dec(v.sum[f].avg), String(v.sum[f].max)]), [115, 62, 62]);
+  tbl('Sammanfattning', ['', 'Tillfällen', 'Tabletter'], ALL.map(f => [lineName(f), String(v.sum[f].n), FIELDS[f].pill ? String(v.sum[f].sum) : '']).concat([['Dagar utan besvär', String(S.freeDays(data, ...v.c)), '']]), [140, 62, 62]);
+  tbl('Genomsnittlig nivå, dagar med besvär', ['', 'Snitt', 'Högst'], LINES.map(f => [longName(f), dec(v.sum[f].avg), String(v.sum[f].max)]), [140, 62, 62]);
   need(20);
   d.text(X0, y, 'Ett tillfälle är en dag. Dagar som inte är ifyllda räknas som 0 i genomsnittet.', { size: 8.5, color: C.mute }); y += 14;
   };
   if (kind === 'sum') summaryPart();
   else {
     const rows = S.buckets(data, ...v.c, 'dag').map(b => [b.a, data.get(toKey(b.a)) || {}]), notes = rows.some(([, r]) => r.c);
-    const ws = [82, 44, 60, 38, 53, 66], left = X1 - X0 - ws.reduce((a, w) => a + w);
-    tbl('', ['Dag', ...ALL.map(f => FIELDS[f].name), ...(notes ? ['Kommentar'] : [])], rows.map(([n, r]) =>
+    const ws = [82, 44, 60, 56, 53, 66], left = X1 - X0 - ws.reduce((a, w) => a + w);
+    tbl('', ['Dag', ...ALL.map(f => f === 't' ? ['Trött utan', 'migrän'] : FIELDS[f].name), ...(notes ? ['Kommentar'] : [])], rows.map(([n, r]) =>
       [`${DAYS[S.weekday(n)]} ${label(n)}`, ...ALL.map(f => String(r[f] ?? '–')), ...(notes ? [r.c ? wrap(r.c, 9, left - 10) : ''] : [])]), notes ? [...ws, left] : ws);
   }
   if (kind === 'raw') { need(14); d.text(X0, y + 2, '– betyder inte ifyllt. 0 betyder inga besvär eller inga tabletter. Ibumetin och Sumatriptan är antal tabletter.', { size: 8.5, color: C.mute }); }

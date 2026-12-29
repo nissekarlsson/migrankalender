@@ -2,7 +2,7 @@
 export const FIELDS = {
   m: { name: 'Migrän', max: 10 },
   h: { name: 'Huvudvärk', max: 10 },
-  t: { name: 'Trött', long: 'Trötthet (1–5)', max: 5 },
+  t: { name: 'Trött utan migrän', long: 'Trötthet utan migrän (1–5)', max: 5 },
   i: { name: 'Ibumetin', max: 3, pill: true },
   s: { name: 'Sumatriptan', max: 3, pill: true },
 };
