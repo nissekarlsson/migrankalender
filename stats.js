@@ -3,8 +3,8 @@ export const FIELDS = {
   m: { name: 'Migrän', max: 10 },
   h: { name: 'Huvudvärk', max: 10 },
   t: { name: 'Trött', long: 'Trötthet (1–5)', max: 5 },
-  i: { name: 'Ibumetin', max: 10, pill: true },
-  s: { name: 'Sumatriptan', max: 10, pill: true },
+  i: { name: 'Ibumetin', max: 3, pill: true },
+  s: { name: 'Sumatriptan', max: 3, pill: true },
 };
 export const NOTE_MAX = 1000;
 const DAY = 864e5;
@@ -60,7 +60,8 @@ export function summary(data, a, b) {
       const o = out[f]; o.sum += r[f]; o.n++; o.max = Math.max(o.max, r[f]);
     }
   }
-  for (const f in FIELDS) out[f].avg = out[f].sum / out.days;
+  // Snittet räknas bara på dagar med besvär (värde över 0)
+  for (const f in FIELDS) out[f].avg = out[f].n ? out[f].sum / out[f].n : 0;
   return out;
 }
 // Ifyllda dagar helt utan migrän, huvudvärk och trötthet

@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import * as S from './stats.js';
 const D = S.fromKey, M = o => new Map(Object.entries(o).map(([d, r]) => [d, { d, ...r }]));
 const data = M({ '2027-01-04': { m: 8, i: 2 }, '2027-01-06': { m: 4, t: 5 } });
-// tomma dagar = 0
+// snittet bara på dagar med besvär
 let s = S.summary(data, D('2027-01-04'), D('2027-01-07'));
-assert.equal(s.m.avg, 3); assert.equal(s.m.n, 2); assert.equal(s.m.max, 8); assert.equal(s.logged, 2); assert.equal(s.i.sum, 2);
+assert.equal(s.m.avg, 6); assert.equal(s.t.avg, 5); assert.equal(s.h.avg, 0); assert.equal(s.m.n, 2); assert.equal(s.m.max, 8); assert.equal(s.logged, 2); assert.equal(s.i.sum, 2);
 // före första anteckningen och framtiden räknas inte
 assert.deepEqual(S.counted(data, D('2027-01-01'), D('2027-01-31'), D('2027-01-10')), [D('2027-01-04'), D('2027-01-10')]);
 assert.equal(S.counted(data, D('2028-01-01'), D('2028-01-31'), D('2027-01-10')), null);
@@ -30,7 +30,7 @@ assert.equal(S.buckets(data, D('2027-01-06'), D('2027-01-12'), 'vecka').length, 
 // säkerhetskopia
 const days = [...data.values()];
 assert.deepEqual(S.parseBackup(JSON.stringify({ app: 'migrankalender', days })), days);
-for (const bad of [{ d: '2027-02-30' }, { d: '2027-01-01', m: 11 }, { d: '2027-01-01', t: 6 }, { d: '2027-01-01', m: '<b>' }])
+for (const bad of [{ d: '2027-02-30' }, { d: '2027-01-01', m: 11 }, { d: '2027-01-01', t: 6 }, { d: '2027-01-01', i: 4 }, { d: '2027-01-01', m: '<b>' }])
   assert.throws(() => S.parseBackup(JSON.stringify({ app: 'migrankalender', days: [bad] })));
 const wn = [{ d: '2027-01-01', c: 'sov dåligt' }];
 assert.deepEqual(S.parseBackup(JSON.stringify({ app: 'migrankalender', days: wn })), wn);

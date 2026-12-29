@@ -40,9 +40,10 @@ async function tx(mode, fn) {
 let data = new Map();
 const load = async () => { data = new Map((await tx('readonly', s => s.getAll())).map(r => [r.d, r])); };
 // 0 = "ingen", saknat värde = inte ifyllt
-async function setValue(n, f, v) {
+const setValue = (n, f, v) => setFields(n, { [f]: v });
+async function setFields(n, vals) {
   const d = toKey(n), r = { d, ...data.get(d) };
-  if (v == null || v === '') delete r[f]; else r[f] = v;
+  for (const [f, v] of Object.entries(vals)) if (v == null || v === '') delete r[f]; else r[f] = v;
   const empty = !ALL.some(x => r[x] != null) && !r.c;
   await tx('readwrite', s => empty ? s.delete(d) : s.put(r));
   if (empty) data.delete(d); else data.set(d, r);
@@ -57,18 +58,19 @@ function toast(t, undo) {
 
 // ---------- kalender ----------
 let now = S.today(), at = S.monthStart(now), sel = now; // at = första dagen i månaden som visas, sel = vald dag
-const pct = (f, v) => Math.round(12 + 43 * v / (FIELDS[f].pill ? 6 : FIELDS[f].max)) + '%';
+const pct = (f, v) => Math.round(12 + 43 * v / FIELDS[f].max) + '%';
 $('kal-month').innerHTML = MON.map((m, i) => `<option value="${i}">${m[0].toUpperCase() + m.slice(1)}</option>`).join('');
 
 // Bubbla för besvär, tablett för medicin
 const dot = f => FIELDS[f].pill
   ? `<svg width="14" height="12" viewBox="0 0 14 12" aria-hidden="true"><g transform="rotate(-35 7 6)" stroke="var(--${f})" stroke-width="1.4"><rect x="1" y="3" width="12" height="6" rx="3" fill="var(--bg)"/><path d="M7 3H4a3 3 0 0 0 0 6h3z" fill="var(--${f})"/></g></svg>`
   : `<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><circle cx="5" cy="5" r="4.5" fill="var(--${f})"/></svg>`;
-const ring = f => `<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><circle cx="5" cy="5" r="3.7" fill="none" stroke="var(--${f})" stroke-width="1.6"/></svg>`;
-// Fylld bubbla = besvär, tom ring = inga besvär, ingenting = inte ifyllt.
-// En dag helt utan besvär får bara migränringen.
-const shown = r => LINES.every(f => r[f] === 0) ? ['m'] : LINES.filter(f => r[f] != null);
-const marks = r => `<span class="dots">${shown(r).map(f => r[f] ? dot(f) : ring(f)).join('')}${PILLS.filter(f => r[f]).map(dot).join('')}</span>`;
+const CHECK = '<svg width="12" height="10" viewBox="0 0 12 10" aria-hidden="true"><path d="M1.5 5.2 4.5 8.2 10.5 1.5" fill="none" stroke="var(--ink)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+// Fylld bubbla = besvär eller tabletter. Bock = ifylld dag utan besvär och utan tabletter. Ingenting = inte ifyllt.
+const marks = r => {
+  const on = ALL.filter(f => r[f]);
+  return `<span class="dots">${on.length ? on.map(dot).join('') : ALL.some(f => r[f] === 0) ? CHECK : ''}</span>`;
+};
 const BUBBLE = '<svg width="13" height="12" viewBox="0 0 13 12" aria-hidden="true"><path d="M2 0h9a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H6l-3 3V9H2a2 2 0 0 1-2-2V2a2 2 0 0 1 2-2z" fill="currentColor"/></svg>';
 function drawCal() {
   const end = S.monthStart(at, 1) - 1;
@@ -90,7 +92,7 @@ function drawCal() {
 function drawDay() {
   if (sel === null) { $('day').innerHTML = '<p class="empty">Kommande dagar går inte att fylla i än.</p>'; return; }
   const r = data.get(toKey(sel)) || {};
-  $('day').innerHTML = `<h2>${cap((sel === now ? 'idag, ' : '') + LONGDAYS[S.weekday(sel)])} ${day(sel)} ${MON[mon(sel)]}</h2><button id="fill" class="main">Fyll i dagen</button><div class="f">` + ALL.map(f =>
+  $('day').innerHTML = `<h2>${cap((sel === now ? 'idag, ' : '') + LONGDAYS[S.weekday(sel)])} ${day(sel)} ${MON[mon(sel)]}</h2><div class="row quick"><button id="fill" class="main">Fyll i dagen</button><button id="nothing" aria-pressed="${ALL.every(f => r[f] === 0)}" aria-label="Ingenting alls: inga besvär och inga tabletter">Ingenting alls</button></div><div class="f">` + ALL.map(f =>
     `<button data-f="${f}" style="--c:var(--${f});--p:${r[f] ? pct(f, r[f]) : '0%'}" class="${r[f] ? 'on' : ''}"><span>${dot(f)} ${FIELDS[f].name}</span><b>${r[f] ?? '+'}</b></button>`).join('') + '</div>' +
     (r.c ? `<p class="c">${esc(r.c)}</p>` : '') + `<button id="note-open">${r.c ? 'Ändra kommentar' : 'Lägg till kommentar'}</button>`;
 }
@@ -119,6 +121,7 @@ let cell, flow = false; // flow = går igenom alla fält i följd
 $('day').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.id === 'note-open') return openNote(sel);
+  if (b.id === 'nothing') return nothing(sel);
   flow = b.id === 'fill';
   cell = { n: sel, f: flow ? ALL[0] : b.dataset.f };
   drawSheet(); $('sheet').showModal();
@@ -147,6 +150,17 @@ async function save(v) { // null = ta bort, undefined = hoppa över
     drawCal();
   });
   $('day').querySelector(flow ? '#fill' : `[data-f="${c.f}"]`)?.focus({ preventScroll: true });
+}
+// Ett tryck: inga besvär och inga tabletter. Kommentaren behålls.
+async function nothing(n) {
+  const r = data.get(toKey(n)) || {}, old = Object.fromEntries(ALL.map(f => [f, r[f] ?? null]));
+  if (ALL.every(f => r[f] === 0)) return toast('Dagen är redan ifylld som ingenting alls.');
+  try { await setFields(n, Object.fromEntries(ALL.map(f => [f, 0]))); } catch { return toast('Det gick inte att spara. Försök igen.'); }
+  drawCal(); $('nothing')?.focus({ preventScroll: true });
+  toast('Sparat: inga besvär och inga tabletter.', async () => {
+    try { await setFields(n, old); } catch { toast('Det gick inte att ångra.'); }
+    drawCal();
+  });
 }
 let saving = false; // ett tryck i taget, så att dubbeltryck inte hoppar över en fråga
 const tap = async v => { if (saving) return; saving = true; try { await save(v); } finally { setTimeout(() => { saving = false; }, 250); } };
@@ -252,7 +266,7 @@ function board(v) {
     ${PILLS.map(f => tile(`${dot(f)} ${FIELDS[f].name}`, s[f].n, `${times(s[f].n)}, ${plural(s[f].sum, 'tablett', 'tabletter')}${before(f)}`, 'tint', `--c:var(--${f})`)).join('')}</div>
   <p class="note">${span(...v.c)}. Ett tillfälle är en dag. ${plural(s.logged, 'dag är ifylld', 'dagar är ifyllda')} av ${s.days}.</p>`;
 }
-const levels = v => `<h2>Genomsnittlig nivå</h2><div class="board three">${LINES.map(f => tile(lineName(f), dec(v.sum[f].avg),
+const levels = v => `<h2>Genomsnittlig nivå</h2><p class="lead">Räknat på de dagar du haft besvär</p><div class="board three">${LINES.map(f => tile(lineName(f), dec(v.sum[f].avg),
   `<em><i style="width:${v.sum[f].avg / FIELDS[f].max * 100}%"></i></em>av ${FIELDS[f].max}, högst ${v.sum[f].max}`, '', `--c:var(--${f})`)).join('')}</div>
   <p class="note">Dagar som inte är ifyllda räknas som 0.</p>`;
 const EMPTY = '<p class="empty">Det finns inget att visa för den här perioden än. Fyll i kalendern eller välj en annan period.</p>';
@@ -272,7 +286,7 @@ function drawStat() {
   $('sum').innerHTML = v.c ? board(v) : '';
   $('levels').innerHTML = v.c ? levels(v) : '';
   $('plot').hidden = !v.c;
-  $('chart-note').textContent = !ALL.some(f => show[f]) ? 'Välj minst en sak ovanför.' : !LINES.some(f => show[f]) ? 'Siffrorna är antal tabletter.' : v.unit === 'dag' ? 'En punkt för varje ifylld dag. Tryck i grafen för att se siffrorna.' : `Varje punkt är snittet för en ${v.unit === 'vecka' ? 'vecka' : 'månad'}. Tryck i grafen för att se siffrorna.`;
+  $('chart-note').textContent = !ALL.some(f => show[f]) ? 'Välj minst en sak ovanför.' : !LINES.some(f => show[f]) ? 'Siffrorna är antal tabletter.' : v.unit === 'dag' ? 'En punkt för varje ifylld dag. Tryck i grafen för att se siffrorna.' : `Varje punkt är snittet av dagarna med besvär under en ${v.unit === 'vecka' ? 'vecka' : 'månad'}. Tryck i grafen för att se siffrorna.`;
   $('tbl').innerHTML = v.c ? table(v.b, v.unit, 'Snitt') : '';
   $('reports').hidden = !v.c;
   $('rep-period').textContent = `Gäller vald period: ${span(v.from, v.to)}`;
@@ -393,7 +407,7 @@ function makePdf(v, kind) {
     d.line([[L, y + 17], [X1, y + 17]], C.line, .6); y += 30;
   }
   tbl('Sammanfattning', ['', 'Tillfällen', 'Tabletter'], ALL.map(f => [lineName(f), String(v.sum[f].n), FIELDS[f].pill ? String(v.sum[f].sum) : '']).concat([['Dagar utan besvär', String(S.freeDays(data, ...v.c)), '']]), [115, 62, 62]);
-  tbl('Genomsnittlig nivå', ['', 'Snitt', 'Högst'], LINES.map(f => [longName(f), dec(v.sum[f].avg), String(v.sum[f].max)]), [115, 62, 62]);
+  tbl('Genomsnittlig nivå, dagar med besvär', ['', 'Snitt', 'Högst'], LINES.map(f => [longName(f), dec(v.sum[f].avg), String(v.sum[f].max)]), [115, 62, 62]);
   need(20);
   d.text(X0, y, 'Ett tillfälle är en dag. Dagar som inte är ifyllda räknas som 0 i genomsnittet.', { size: 8.5, color: C.mute }); y += 14;
   };
